@@ -18,7 +18,7 @@ import { buildPoolGrid } from '@/lib/poolwagens/grid'
 import { carsNow, isMine } from '@/lib/poolwagens/status'
 import { canSeePin } from '@/lib/poolwagens/fuel-card'
 import { formatPeriod, mondayOf, nextHourLocal, shortDayLabel } from '@/lib/poolwagens/time'
-import { endangeredReservations, hasStarted, tripState } from '@/lib/poolwagens/trips'
+import { endangeredReservations, hasStarted, previousOpenTrip, tripState } from '@/lib/poolwagens/trips'
 import {
   DEFAULT_VIEW, VIEWS, columnIsPast, loadView, nowPercent, saveView, selectionToPeriod, shiftAnchor, viewWindow,
   type PoolView,
@@ -105,7 +105,8 @@ export default function PoolwagenPlanner({ userId, access }: { userId: string; a
   const endangered = useMemo(() => (planning ? endangeredReservations(planning.reservations, now) : new Map()), [planning, now])
 
   const mine = useMemo(() => (planning?.reservations ?? [])
-    .filter(r => isMine(r, userId) && !r.arrived_at && (r.departed_at || Date.parse(r.end_at) > now.getTime()))
+    .filter(r => isMine(r, userId) && !r.arrived_at && (r.departed_at || Date.parse(r.end_at) > now.getTime()
+      || previousOpenTrip(r, planning?.reservations ?? [], now)))
     .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))
     .slice(0, 6), [planning, userId, now])
 
@@ -186,7 +187,8 @@ export default function PoolwagenPlanner({ userId, access }: { userId: string; a
                         </span>
                         <span className="hidden sm:inline text-xs flex-shrink-0" style={{ color: STATE_COLOR[state] }}>
                           {/* Geen vertrek registreren meer (0096): gepland tot het uur, daarna de aankomst. */}
-                          {state === 'teruggebracht' ? STATE_LABEL[state]
+                          {previousOpenTrip(r, planning.reservations, now) ? 'Vorige rit afsluiten'
+                            : state === 'teruggebracht' ? STATE_LABEL[state]
                             : state === 'gepland' && !hasStarted(r, now) ? 'Start vanzelf'
                             : 'Aankomst registreren'}
                         </span>
@@ -273,6 +275,7 @@ export default function PoolwagenPlanner({ userId, access }: { userId: string; a
           car={planning.cars.find(c => c.id === open.car_id) ?? null}
           block={statusRows.find(r => r.car.id === open.car_id)?.block ?? null}
           endangered={endangered.has(open.id)}
+          previous={previousOpenTrip(open, planning.reservations, now)}
           userId={userId}
           manage={access.manage}
           now={now}

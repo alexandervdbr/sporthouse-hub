@@ -99,6 +99,19 @@ export function canCancelReservation(
   return !r.arrived_at && (manage || r.user_id === userId || r.created_by === userId)
 }
 
+/**
+ * De rit die deze reservatie tegenhoudt: begonnen maar niet vertrokken, omdat
+ * de vorige rit met dezelfde wagen te laat is. Wie de reservatie heeft, kan
+ * die rit afsluiten (pool_close_previous_trip, 0100).
+ */
+export function previousOpenTrip<T extends Pick<PoolReservation, 'id' | 'car_id' | 'start_at' | 'end_at' | 'departed_at' | 'arrived_at'>>(
+  r: T, reservations: T[], now: Date,
+): T | null {
+  if (r.departed_at || r.arrived_at || !hasStarted(r, now)) return null
+  return reservations.find(o => o.car_id === r.car_id && o.id !== r.id && isOpenTrip(o, now)
+    && Date.parse(o.start_at) < Date.parse(r.start_at)) ?? null
+}
+
 /** Mag deze gebruiker vertrek of aankomst registreren? Eigen rit of beheer. */
 export function canRegisterTrip(r: Pick<PoolReservation, 'user_id' | 'created_by'>, userId: string, manage: boolean): boolean {
   return manage || r.user_id === userId || r.created_by === userId

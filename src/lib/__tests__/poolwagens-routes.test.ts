@@ -65,6 +65,7 @@ const reservations = await import('@/app/api/poolwagens/reservations/route')
 const reservation = await import('@/app/api/poolwagens/reservations/[id]/route')
 const now = await import('@/app/api/poolwagens/reservations/now/route')
 const arrival = await import('@/app/api/poolwagens/reservations/[id]/arrival/route')
+const closePrevious = await import('@/app/api/poolwagens/reservations/[id]/close-previous/route')
 const damage = await import('@/app/api/poolwagens/damage/route')
 const damageStatus = await import('@/app/api/poolwagens/damage/[id]/route')
 const liftBlock = await import('@/app/api/poolwagens/damage/[id]/lift-block/route')
@@ -293,6 +294,22 @@ describe('aankomst — km-validatie', () => {
     state.rpc.pool_register_arrival = { error: { code: '22023', message: 'De kilometerstand bij aankomst (900) moet minstens die bij vertrek (1000) zijn.' } }
     expect(await answer(arrival.POST(json('POST', { km: 900 }), params())))
       .toEqual({ status: 400, text: 'De kilometerstand bij aankomst (900) moet minstens die bij vertrek (1000) zijn.' })
+  })
+})
+
+describe('vorige rit afsluiten', () => {
+  const body = { previous_id: CAR, km: '1.050', returned: true }
+  it('stuurt de rit die op het scherm stond en de km-stand naar de database', async () => {
+    state.user = user(USER)
+    expect(await statusOf(closePrevious.POST(json('POST', body), params('r2')))).toBe(204)
+    expect(state.rpcArgs.pool_close_previous_trip).toEqual({ p_id: 'r2', p_previous_id: CAR, p_km: 1050 })
+  })
+  it('zonder bevestiging, km of rit: 400 vóór de database', async () => {
+    state.user = user(USER)
+    for (const bad of [{ returned: false }, { returned: 'ja' }, { km: '' }, { previous_id: 'x' }]) {
+      expect(await statusOf(closePrevious.POST(json('POST', { ...body, ...bad }), params('r2')))).toBe(400)
+    }
+    expect(state.calls).toEqual([])
   })
 })
 

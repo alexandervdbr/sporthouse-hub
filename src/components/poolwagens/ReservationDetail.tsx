@@ -5,6 +5,7 @@ import { AlertTriangle, ChevronDown, Flag, Loader2, LogIn, Pencil, RotateCcw, Tr
 import { ACCENT, ErrorLine, Modal, buttonCls, dangerCls, iconLabelCls, inputCls, km, labelCls, secondaryCls, send } from './ui'
 import { STATE_LABEL } from './PoolwagenGrid'
 import { DamageFields, EMPTY_DAMAGE, damageReady, submitDamage, type DamageDraft } from './damage-form'
+import ClosePreviousTrip from './ClosePreviousTrip'
 import { FuelPin } from './FuelCard'
 import { canSeePin } from '@/lib/poolwagens/fuel-card'
 import { runArrival } from '@/lib/poolwagens/arrival-flow'
@@ -36,11 +37,13 @@ import type { PoolCar, PoolReservation } from '@/lib/poolwagens/types'
 
 type TripForm = 'aankomst'
 
-export default function ReservationDetail({ reservation: r, car, block, endangered, userId, manage, now, initialForm = null, onClose, onEdit, onReportDamage, onChanged }: {
+export default function ReservationDetail({ reservation: r, car, block, endangered, previous, userId, manage, now, initialForm = null, onClose, onEdit, onReportDamage, onChanged }: {
   reservation: PoolReservation
   car: PoolCar | null
   block: CarBlock | null
   endangered: boolean
+  /** De te late rit die deze tegenhoudt, als die er is. */
+  previous: PoolReservation | null
   userId: string
   manage: boolean
   now: Date
@@ -58,7 +61,7 @@ export default function ReservationDetail({ reservation: r, car, block, endanger
   const canCancel = canCancelReservation(r, userId, manage)
   // Begonnen maar nog niet terug: de aankomst kan, ook als de database het
   // vertrek nog niet zette (dat doet ze dan bij de aankomst).
-  const canArrive = canTrip && hasStarted(r, now) && !r.arrived_at
+  const canArrive = canTrip && hasStarted(r, now) && !r.arrived_at && !previous
   const startForm = initialForm === 'aankomst' && canArrive ? 'aankomst' : null
   // De stand bij vertrek: geregistreerd, of anders de laatst bekende van de wagen.
   const departureKm = r.departure_km ?? car?.current_km ?? null
@@ -186,7 +189,11 @@ export default function ReservationDetail({ reservation: r, car, block, endanger
       {state === 'te_laat' && (
         <Warning>De geplande terugkomst is voorbij en de aankomst is nog niet geregistreerd.</Warning>
       )}
-      {endangered && (
+      {previous && canTrip && (
+        <ClosePreviousTrip key={previous.id} reservationId={r.id} previous={previous} carName={car?.name ?? 'de wagen'}
+          onClosed={() => onChanged('Vorige rit afgesloten.')} />
+      )}
+      {endangered && !(previous && canTrip) && (
         <Warning>In het gedrang: de vorige rit met deze wagen is nog niet terug.</Warning>
       )}
       {block && state !== 'teruggebracht' && (
