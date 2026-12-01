@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canCancelReservation, canChangeReservation, canRegisterTrip, endangeredReservations, hasStarted, isOpenTrip, restartsLater, tripState } from '@/lib/poolwagens/trips'
+import { canCancelReservation, canChangeReservation, canRegisterTrip, endangeredReservations, hasStarted, isOpenTrip, previousOpenTrip, restartsLater, tripState } from '@/lib/poolwagens/trips'
 
 const NOW = new Date('2026-11-04T12:00:00Z')
 const h = (hours: number) => new Date(NOW.getTime() + hours * 3600_000).toISOString()
@@ -41,6 +41,26 @@ describe('endangeredReservations (te laat terug)', () => {
   it('een reservatie die al begon maar niet kon vertrekken, komt ook in het gedrang', () => {
     const list = [res('late', 'c1', -5, -2, { departed_at: h(-5) }), res('next', 'c1', -1, 3)]
     expect(endangeredReservations(list, NOW).get('next')).toBe('late')
+  })
+})
+
+describe('previousOpenTrip (vorige rit afsluiten)', () => {
+  const late = res('late', 'c1', -5, -2, { departed_at: h(-5) })
+  const mine = res('mine', 'c1', -1, 3)
+  it('de te late rit die een begonnen reservatie tegenhoudt', () => {
+    expect(previousOpenTrip(mine, [late, mine], NOW)?.id).toBe('late')
+    const ended = res('ended', 'c1', -1.5, -0.5)
+    expect(previousOpenTrip(ended, [late, ended], NOW)?.id).toBe('late')
+  })
+  it('niet vóór het uur, niet voor een gestarte rit, niet bij een andere wagen of een rit die terug of nog op tijd is', () => {
+    const future = res('f', 'c1', 1, 3)
+    expect(previousOpenTrip(future, [late, future], NOW)).toBeNull()
+    const gone = { ...mine, departed_at: h(-1) }
+    expect(previousOpenTrip(gone, [late, gone], NOW)).toBeNull()
+    expect(previousOpenTrip({ ...mine, arrived_at: h(0) }, [late], NOW)).toBeNull()
+    expect(previousOpenTrip(mine, [{ ...late, car_id: 'c2' }], NOW)).toBeNull()
+    expect(previousOpenTrip(mine, [{ ...late, arrived_at: h(-2) }], NOW)).toBeNull()
+    expect(previousOpenTrip(mine, [{ ...late, end_at: h(1) }], NOW)).toBeNull()
   })
 })
 

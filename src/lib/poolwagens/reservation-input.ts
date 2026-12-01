@@ -137,6 +137,17 @@ export function parseArrivalInput(body: unknown): { args: { p_arrived_at: string
   return { args: { p_arrived_at: at, p_km: km } }
 }
 
+/** De vorige rit afsluiten: welke, de stand op de teller, en de bevestiging dat de wagen terug is. */
+export function parseClosePreviousInput(body: unknown): { args: { p_previous_id: string; p_km: number } } | { error: string } {
+  const b = (body ?? {}) as Body
+  const previous = uuid(b.previous_id)
+  if (!previous) return { error: 'Onbekende vorige rit.' }
+  if (b.returned !== true) return { error: 'Bevestig dat de wagen effectief terug is.' }
+  const km = parseKm(b.km)
+  if (km === null) return { error: 'De kilometerstand is een geheel getal vanaf 0.' }
+  return { args: { p_previous_id: previous, p_km: km } }
+}
+
 export { uuid as parseUuid }
 
 const PERSON_KEYS = ['p_user_id', 'p_guest_name', 'p_guest_email'] as const
