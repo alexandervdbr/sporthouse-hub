@@ -151,13 +151,13 @@ De oude whitelists voor de opdracht- en matchroutes van main staan tijdelijk in 
 
 ---
 
-## 5. Opruimmigratie (Fase 4) — concept
+## 5. Opruimmigratie (Fase 4)
 
-Bestand: `0095_freelancers_opruimen.sql` (0094 is de migratie van B1).
+Bestand: `0100_freelancers_opruimen.sql` (0095–0099 waren intussen bezet door andere onderdelen).
 
 **Daarbij komen ook:**
-- `supabase/freelancers/0095_dryrun.sql`: alleen lezen, met aantallen per tabel.
-- `supabase/freelancers/0095_proefdraai.sql`: `begin; … migratie … controles …; rollback;`.
+- `supabase/freelancers/0100_dryrun.sql`: alleen lezen, met aantallen per tabel.
+- `supabase/freelancers/0100_proefdraai.sql`: `begin; … migratie … controles …; rollback;`.
 
 Jij voert ze uit, ik niet.
 
@@ -171,7 +171,8 @@ Jij voert ze uit, ik niet.
 | Types | `freelancer_assignment_status`, `freelancer_availability` |
 | Kolommen `freelancers` | `availability`, `available_from`, `availability_updated_at`, `availability_updated_by`, `overall_rating_updated_at`, `overall_rating_updated_by`; oud: `specialties`, `hourly_rate`, `bio`, `rating`, `tested`, `price_info`, `types`, `portfolio_url`, `created_by_email` (allemaal `if exists`); `avatar_url` (B3) |
 | Policies | alles op de verdwenen tabellen (gaat mee met de tabel) |
-| Storage | bucket `freelancer-avatars` (B3) en de oude bucket `freelancer-assignments`, alleen als de dry-run 0 objecten telt. Anders apart, met jouw akkoord. |
+| Storage | bucket `freelancer-avatars` (B3) en de oude bucket `freelancer-assignments`: niet in de migratie, maar met de hand via het Storage-scherm, alleen als de dry-run 0 objecten telt. Anders apart, met jouw akkoord. |
+| Rijen | de TEST-freelancers (naam begint met "TEST –", B8) |
 
 **Blijft:**
 - de tabellen `freelancers`, `freelancer_disciplines` en `freelancer_projects`;
@@ -190,12 +191,14 @@ Jij voert ze uit, ik niet.
 - Ze aanpassen raakt de policies van materiaal, poolwagens en planning, en dat valt buiten de scope (B5).
 
 **Volgorde in de migratie:**
-1. Controleblok: geen Auth-account met de vlag, anders afbreken.
-2. Drop: view → events → reviews → files → assignments → links → rate limits → functies → types.
-3. Kolommen droppen.
-4. Policies en constraint op `freelancer_projects`.
-5. `freelancer_picker()` opnieuw aanmaken, ongewijzigd, als controle.
-6. Slotcontrole: tabellen en kolommen zijn weg, `freelancer_picker()` geeft rijen, `gear_bookings.freelancer_id` heeft nog zijn FK.
+1. Controles vooraf. De migratie breekt af bij een account met de vlag, een echte opdracht (geen TEST, geen kopie van een samenwerking) of een score buiten 1–5.
+2. Drop, zonder `cascade`: view → events → reviews → files → assignments → trigger en functies → links → rate limits.
+3. TEST-freelancers verwijderen.
+4. Kolommen en types droppen.
+5. Check op `freelancer_projects.score`.
+6. Slotcontrole: tabellen zijn weg, gebruikte kolommen staan er, `freelancer_picker()` bestaat, `gear_bookings.freelancer_id` heeft nog zijn FK.
+
+**Nadien (buiten de scope, apart te beslissen):** `scripts/cleanup-drive-orphans.mjs` leest `freelancer_assignment_files` en stopt na deze migratie met een fout, zonder iets weg te gooien. De regel "Freelancers" moet er dan uit.
 
 **De dry-run telt:**
 - de rijen per tabel die verdwijnt;
@@ -205,7 +208,7 @@ Jij voert ze uit, ik niet.
 - de Auth-accounts met de vlag;
 - de TEST-rijen (naam begint met "TEST –").
 
-**De TEST-gegevens verwijder ik niet zonder het eerst te vragen** (B8).
+De TEST-gegevens verdwijnen in de migratie (B8, bevestigd).
 
 ---
 
