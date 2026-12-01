@@ -11,6 +11,9 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: 'Sporthouse Hub',
   description: 'Intern platform voor SporthouseGroup',
+  // iPhones get no manifest (see src/middleware.ts), so this is what makes a
+  // home-screen shortcut open full screen on iOS.
+  other: { 'apple-mobile-web-app-capable': 'yes' },
 }
 
 // Without this, mobile browsers render the page at a fake ~980px desktop

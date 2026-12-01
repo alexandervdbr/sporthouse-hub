@@ -5,9 +5,8 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Sporthouse Hub',
     short_name: 'Sporthouse',
     description: 'Sporthouse intern platform',
-    // No start_url on purpose: without one, "Add to Home Screen" opens the
-    // page it was saved from, so a shortcut to one specific page stays one.
-    // With start_url set, iOS opened every shortcut on that URL instead.
+    // No start_url on purpose: without one, the default is the page it was
+    // saved from. iPhones never get this file; see src/middleware.ts.
     display: 'standalone',
     background_color: '#09090b',
     theme_color: '#09090b',
