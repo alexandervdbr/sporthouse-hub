@@ -124,12 +124,13 @@ const ALL_MODULES: AccessModule[] = [
 
   {
     key: 'materiaal', label: 'Materiaal', group: 'Werkvloer',
-    hint: 'Eigen reservaties annuleren kan iedereen. Beheren = ook die van anderen, materiaal toevoegen/verwijderen, statistieken en externe verhuur.',
+    hint: 'Reserveren = boeken voor wie dan ook, en elke boeking wijzigen of annuleren (ook die van anderen). Beheren = ook materiaal toevoegen/verwijderen, statistieken en externe verhuur.',
     levels: [
       { key: 'geen',       label: 'Geen',       adds: [] },
       { key: 'bekijken',   label: 'Bekijken',   adds: ['materiaal'] },
-      // Eigen reservaties kan iedereen altijd annuleren; reservering_verwijderen
-      // is die van een ander, en dat hoort bij beheren.
+      // Reserveren = elke boeking wijzigen of annuleren, ook die van een ander
+      // (0101). reservering_verwijderen geldt nog alleen in de oude
+      // equipment-planner.
       { key: 'reserveren', label: 'Reserveren', adds: ['materiaal_reserveren'] },
       { key: 'beheren',    label: 'Beheren',    adds: ['reservering_verwijderen', 'materiaal_toevoegen', 'materiaal_verwijderen', 'stats_materiaal', 'materiaal_extern'] },
     ],

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ChevronDown, ChevronRight, Combine, Loader2, Plus, Search, X } from 'lucide-react'
 import { KeepChoice, mergeUndoEntry } from '@/components/materiaal/MergeParts'
 import { Button, ErrorLine, IconButton, RowMenu, Segmented, Select, inputCls, send } from '@/components/materiaal/ui'
-import { canChangeBooking, type GearAccess } from '@/lib/gear/access'
+import type { GearAccess } from '@/lib/gear/access'
 import { addDays } from '@/lib/gear/dates'
 import { selectionFromBooking, selectionResponsibles } from '@/lib/gear/kits'
 import { combinedNote, holderOf, keepOptions, mergeCheck } from '@/lib/gear/merge'
@@ -16,7 +16,7 @@ import { discussWith } from '@/lib/gear/responsible'
 import type { GearBooking, GearCatalog } from '@/lib/gear/types'
 import type { UndoEntry } from '@/lib/gear/undo'
 
-// "Mijn boekingen" en, met Beheren, "Alle boekingen": een compacte lijst, één
+// "Mijn boekingen" (standaard) en "Alle boekingen": een compacte lijst, één
 // rij per boeking. Bovenaan Lopend · Gepland · Afgelopen (standaard lopend en
 // gepland samen). Een rij aanklikken opent de boeking; wijzigen en annuleren
 // zitten in het ⋯-menu. "Selecteren" toont de vinkjes, met onderaan
@@ -101,7 +101,6 @@ export default function MijnBoekingen({ userId, access, catalog, today, reloadKe
     return [...new Set(selectionResponsibles(sel.looseItemIds, sel.kitIds, sel.excluded, catalog).map(discussWith))]
   }, [kits, catalog])
 
-  const canChange = (b: GearBooking) => canChangeBooking(b, userId, access, today)
   const picked = bookings.filter(b => selected.has(b.id))
   const check = mergeCheck(picked)
   const options = keepOptions(picked)
@@ -155,7 +154,7 @@ export default function MijnBoekingen({ userId, access, catalog, today, reloadKe
   }
 
   function row(b: GearBooking) {
-    const editable = canChange(b)
+    const editable = access.book
     const resp = responsibleOf(b)
     const m = materialShort(what.get(b.id) ?? [])
     const period = shortPeriod(b, today)
@@ -171,7 +170,7 @@ export default function MijnBoekingen({ userId, access, catalog, today, reloadKe
           {selecting && (
             <input type="checkbox" className="accent-emerald-500 w-4 h-4 flex-shrink-0" checked={isSel} disabled={!editable}
               onChange={() => toggle(b.id)} aria-label={`${m.short} selecteren`}
-              title={editable ? undefined : 'Deze boeking kan je niet meer wijzigen'} />
+              title={editable ? undefined : 'Je kan geen boekingen wijzigen'} />
           )}
           <button type="button" onClick={activate}
             className={`flex-1 min-w-0 py-2 text-left sm:grid sm:items-center sm:gap-3 ${all ? COLS.all : COLS.mine}`}>
@@ -226,7 +225,7 @@ export default function MijnBoekingen({ userId, access, catalog, today, reloadKe
   function allView() {
     return groupByPerson(visible, holderOf, filter === 'afgelopen').map(g => {
       const open = !collapsed.has(g.key)
-      const cluster = filter === 'afgelopen' ? null : samePeriodClusters(g.bookings.filter(canChange))[0]
+      const cluster = !access.book || filter === 'afgelopen' ? null : samePeriodClusters(g.bookings)[0]
       return (
         <section key={g.key} className="rounded-xl border border-zinc-800 overflow-hidden">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 bg-zinc-900/60">
@@ -254,11 +253,9 @@ export default function MijnBoekingen({ userId, access, catalog, today, reloadKe
   return (
     <div className={`max-w-5xl mx-auto px-4 sm:px-6 py-4 space-y-3 ${selecting ? 'pb-28' : ''}`}>
       <div className="flex flex-wrap items-center gap-2">
-        {access.manageBookings && (
-          <div className="w-full sm:w-64">
-            <Segmented label="Welke boekingen" value={scope} options={[...SCOPE]} onChange={v => { setScope(v); stopSelecting(); setPerson('') }} />
-          </div>
-        )}
+        <div className="w-full sm:w-64">
+          <Segmented label="Welke boekingen" value={scope} options={[...SCOPE]} onChange={v => { setScope(v); stopSelecting(); setPerson('') }} />
+        </div>
         <div className="w-full sm:w-64">
           {/* Niets gekozen = lopend en gepland samen; nog eens klikken zet dat terug. */}
           <Segmented label="Toon" value={filter} options={FILTERS} onChange={v => { setFilter(f => (f === v ? 'komend' : v)); setCancelId(null) }} />
