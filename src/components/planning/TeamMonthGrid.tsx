@@ -22,11 +22,13 @@ const DAY_COL_WIDTH = 30
 // through) — day cells aren't sticky, so a translucent wash reads fine.
 const ROW_HIGHLIGHT_NAME_BG = '#2e2712'
 const ROW_HIGHLIGHT_CELL_BG = 'rgba(245,158,11,0.10)'
-const WEEKEND_CELL_BG = 'rgba(0,0,0,0.55)'
+// Weekendkolommen zijn lichter dan werkdagen: donkerder viel op schermen
+// met lage helderheid weg tegen de al donkere achtergrond.
+const WEEKEND_CELL_BG = 'rgba(255,255,255,0.06)'
 // Lege weekendcellen krijgen een fijne arcering, zodat ze meteen als
 // 'vrije dag' lezen en niet als gewoon een lege werkdag.
-const WEEKEND_EMPTY_PATTERN = 'repeating-linear-gradient(135deg, rgba(255,255,255,0.035) 0 1px, transparent 1px 6px)'
-const WEEKEND_HEADER_BG = '#121212'
+const WEEKEND_EMPTY_PATTERN = 'repeating-linear-gradient(135deg, rgba(255,255,255,0.05) 0 1px, transparent 1px 6px)'
+const WEEKEND_HEADER_BG = '#202020'
 const WEEKEND_PILL_OPACITY = 0.55
 
 // Same collision rule as WeekGrid's week view — first name only, unless two
