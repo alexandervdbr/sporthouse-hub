@@ -24,6 +24,7 @@ const ROW_HIGHLIGHT_NAME_BG = '#2e2712'
 const ROW_HIGHLIGHT_CELL_BG = 'rgba(245,158,11,0.10)'
 const WEEKEND_CELL_BG = 'rgba(0,0,0,0.35)'
 const WEEKEND_HEADER_BG = '#121212'
+const WEEKEND_PILL_OPACITY = 0.55
 
 // Same collision rule as WeekGrid's week view — first name only, unless two
 // people share it, then add the first letter of the last name for whoever
@@ -337,7 +338,11 @@ export default function TeamMonthGrid({
                     className={`group relative border-b border-zinc-800/60 border-r h-7 flex items-center justify-center ${locked ? '' : 'cursor-pointer'}`}
                   >
                     {cell.value ? (
-                      <StatusPill cell={cell} className="w-full h-full items-stretch text-[8px] font-semibold" pad="px-0.5 flex items-center justify-center" compact />
+                      // In het teamoverzicht moet het weekend herkenbaar blijven,
+                      // ook als er iets ingepland staat: de pil wat gedimd.
+                      <div className="w-full h-full flex" style={{ opacity: wd.isWeekend ? WEEKEND_PILL_OPACITY : 1 }}>
+                        <StatusPill cell={cell} className="w-full h-full items-stretch text-[8px] font-semibold" pad="px-0.5 flex items-center justify-center" compact />
+                      </div>
                     ) : (
                       !locked && <span className="text-zinc-800 text-[9px] opacity-0 group-hover:opacity-100 transition-opacity">+</span>
                     )}
