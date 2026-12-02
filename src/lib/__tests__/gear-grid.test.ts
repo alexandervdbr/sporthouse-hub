@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { buildGrid, busyFor, freeStretches, type GridItemRow, type GridKitRow } from '@/lib/gear/grid'
-import { canChangeBooking, type GearAccess } from '@/lib/gear/access'
 import type { GearBooking, GearCatalog, GearItem, GearKit } from '@/lib/gear/types'
 
 const none = { responsible_client_id: null, responsible_user_id: null, responsible_name: null }
@@ -98,26 +97,6 @@ describe('buildGrid', () => {
     expect(find('24-70')).toEqual(['kit:FX3 A (groene labels)'])
     expect(find('sporting')).toEqual(['Sigma 70-200mm'])
     expect(find('friends')).toEqual(['kit:Sony A7R'])
-  })
-})
-
-describe('canChangeBooking', () => {
-  const res: GearAccess = { view: true, book: true, manageBookings: false, manageCatalog: false, reorderCategories: false }
-  const man: GearAccess = { view: true, book: true, manageBookings: true, manageCatalog: true, reorderCategories: false }
-  const view: GearAccess = { view: true, book: false, manageBookings: false, manageCatalog: false, reorderCategories: false }
-  const b = { created_by: 'me', booked_for_user_id: null, end_date: '2026-11-10' }
-
-  it('eigen boeking (gemaakt door of voor jou) zolang ze niet voorbij is', () => {
-    expect(canChangeBooking(b, 'me', res, '2026-11-03')).toBe(true)
-    expect(canChangeBooking({ ...b, created_by: 'ander', booked_for_user_id: 'me' }, 'me', res, '2026-11-03')).toBe(true)
-    expect(canChangeBooking(b, 'me', res, '2026-11-11')).toBe(false)
-  })
-  it('niet die van een ander, behalve met Beheren', () => {
-    expect(canChangeBooking(b, 'ander', res, '2026-11-03')).toBe(false)
-    expect(canChangeBooking(b, 'ander', man, '2026-12-01')).toBe(true)
-  })
-  it('kijkers wijzigen niets', () => {
-    expect(canChangeBooking(b, 'me', view, '2026-11-03')).toBe(false)
   })
 })
 

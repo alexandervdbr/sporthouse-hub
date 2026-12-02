@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Calendar, ChevronDown, ChevronRight, Package, Search, UserRound, X } from 'lucide-react'
 import { KeepChoice } from '@/components/materiaal/MergeParts'
 import { Button, ErrorLine, Field, IconButton, Segmented, Select, formGap, inputCls, labelCls, send } from '@/components/materiaal/ui'
-import { canChangeBooking, type GearAccess } from '@/lib/gear/access'
+import type { GearAccess } from '@/lib/gear/access'
 import { eachDay, enteredAfterwards } from '@/lib/gear/dates'
 import { HOLDER_ERROR_TEXT, validateHolder } from '@/lib/gear/holder'
 import { combinedNote, keepOptions, saveRequest, type MergeBooking, type SaveChoice } from '@/lib/gear/merge'
@@ -85,7 +85,7 @@ const PART_REASON: Record<PartCheck['state'], string> = {
 }
 
 export default function BookingForm({ catalog, options, bookings, loadedWindow, today, userId, access, initial, booking, startEditing, onClose, onSaved }: Props) {
-  const editable = booking ? canChangeBooking(booking, userId, access, today) : access.book
+  const editable = access.book
   const [editing, setEditing] = useState(!booking || (!!startEditing && editable))
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null)
 
@@ -177,9 +177,8 @@ export default function BookingForm({ catalog, options, bookings, loadedWindow, 
   const includedCount = includedParts.length + looseIds.length
   const clashDays = conflictDays([...includedParts.flatMap(p => p.conflicts), ...looseChecks.flatMap(l => l.conflicts)])
   const outsideWindow = !rangeError && (start < loadedWindow.start || end > loadedWindow.end)
-  // Achteraf boeken mag voor iedereen die boekt; een bestaande boeking naar het verleden verplaatsen blijft Beheren.
-  const inPast = !!booking && !rangeError && start < today && !access.manageBookings && start !== booking.start_date
-  const afterwards = !rangeError && start < today && !inPast
+  // Achteraf boeken en een boeking naar het verleden verplaatsen mag voor iedereen die boekt.
+  const afterwards = !rangeError && start < today
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -224,7 +223,7 @@ export default function BookingForm({ catalog, options, bookings, loadedWindow, 
 
   const projects = (options?.projects ?? []).filter(p => !clientId || !p.client_id || p.client_id === clientId)
   const canSave = editing && editable && !saving && includedCount > 0 && !rangeError && !holderError
-    && unresolved.length === 0 && looseProblems.length === 0 && !inPast && allDiscussed
+    && unresolved.length === 0 && looseProblems.length === 0 && allDiscussed
 
   function requestBody(): GearBookingInput {
     return {
@@ -314,7 +313,7 @@ export default function BookingForm({ catalog, options, bookings, loadedWindow, 
             <label className="block min-w-0">
               <span className={labelCls}><Calendar size={10} className="inline mr-1" />Ophalen</span>
               <span className="grid grid-cols-[minmax(0,1fr)_8rem] sm:grid-cols-[minmax(0,1fr)_6.5rem] gap-1.5">
-                <input type="date" value={start} disabled={readOnly} min={booking && !access.manageBookings ? today : undefined}
+                <input type="date" value={start} disabled={readOnly}
                   onChange={e => { setStart(e.target.value); if (end < e.target.value) setEnd(e.target.value) }} className={inputCls} />
                 <TimeSelect value={startTime} onChange={setStartTime} disabled={readOnly} label="Uur ophalen" />
               </span>
@@ -545,7 +544,6 @@ export default function BookingForm({ catalog, options, bookings, loadedWindow, 
               {holderError && kind !== 'collega' && <p className="text-xs text-amber-300">{HOLDER_ERROR_TEXT[holderError]}</p>}
               {kind === 'collega' && !userIdFor && <p className="text-xs text-amber-300">Kies een collega.</p>}
               {rangeError === 'einde_voor_begin' && <p className="text-xs text-amber-300">Het terugbrengen moet na het ophalen liggen.</p>}
-              {inPast && <p className="text-xs text-amber-300">Een boeking naar het verleden verplaatsen kan alleen een beheerder.</p>}
               {afterwards && !booking && <p className="text-xs text-zinc-400">Je boekt achteraf. Dit wordt zo geregistreerd.</p>}
               {!allDiscussed && <p className="text-xs text-amber-300">Vink aan dat je het besproken hebt met {discussNames.filter(n => !discussed.has(n)).join(' en ')}.</p>}
               {outsideWindow && <p className="text-xs text-zinc-500">Een deel valt buiten de getoonde periode; botsingen daar meldt de planner bij het opslaan.</p>}
