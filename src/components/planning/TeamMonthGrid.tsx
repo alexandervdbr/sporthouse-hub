@@ -22,7 +22,10 @@ const DAY_COL_WIDTH = 30
 // through) — day cells aren't sticky, so a translucent wash reads fine.
 const ROW_HIGHLIGHT_NAME_BG = '#2e2712'
 const ROW_HIGHLIGHT_CELL_BG = 'rgba(245,158,11,0.10)'
-const WEEKEND_CELL_BG = 'rgba(0,0,0,0.35)'
+const WEEKEND_CELL_BG = 'rgba(0,0,0,0.55)'
+// Lege weekendcellen krijgen een fijne arcering, zodat ze meteen als
+// 'vrije dag' lezen en niet als gewoon een lege werkdag.
+const WEEKEND_EMPTY_PATTERN = 'repeating-linear-gradient(135deg, rgba(255,255,255,0.035) 0 1px, transparent 1px 6px)'
 const WEEKEND_HEADER_BG = '#121212'
 const WEEKEND_PILL_OPACITY = 0.55
 
@@ -328,6 +331,7 @@ export default function TeamMonthGrid({
                     onDragStart={e => e.preventDefault()}
                     style={{
                       backgroundColor: cellBg,
+                      backgroundImage: wd.isWeekend && !cell.value && !isSelected && !isRowHighlighted ? WEEKEND_EMPTY_PATTERN : undefined,
                       outline: isSelected ? SEL_BDR : undefined,
                       outlineOffset: '-1px',
                       opacity: locked ? 0.45 : 1,
