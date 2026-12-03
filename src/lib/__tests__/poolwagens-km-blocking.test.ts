@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { arrivalKmError, drivenKm } from '@/lib/poolwagens/km'
+import { arrivalKmError, drivenKm, longTripWarning } from '@/lib/poolwagens/km'
 import { carBlock, isBlockingDamage } from '@/lib/poolwagens/blocking'
 
 describe('km-validatie', () => {
@@ -39,5 +39,14 @@ describe('blokkering', () => {
     expect(carBlock(car, [damage('ernstig', 'gemeld')])).toEqual({ kind: 'schade', reason: 'Bus is geblokkeerd door ernstige schade' })
     expect(carBlock({ ...car, archived_at: '2026-01-01T00:00:00Z', manual_block: true }, []))
       .toEqual({ kind: 'gearchiveerd', reason: 'Bus is gearchiveerd' })
+  })
+})
+
+describe('opvallend lange rit (0102)', () => {
+  it('waarschuwt boven 1000 km, zoals bij een nulletje te veel', () => {
+    expect(longTripWarning(12000, 12150)).toBeNull()
+    expect(longTripWarning(12000, 13000)).toBeNull()
+    expect(longTripWarning(12000, 121500)).toMatch(/^Dat is een rit van 109.500 km\./)
+    expect(longTripWarning(null, 121500)).toBeNull()
   })
 })

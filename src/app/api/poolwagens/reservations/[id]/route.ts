@@ -3,10 +3,11 @@ import { parseReservationInput } from '@/lib/poolwagens/reservation-input'
 
 // PATCH — een reservatie wijzigen (wagen, periode, klant, notitie).
 // DELETE — annuleren; blijft bewaard maar houdt niets meer bezet.
-// Wijzigen: eigen reservatie of rit zolang de wagen niet terug is, of beheer
-// (een lopende rit niet naar een andere wagen; 0099).
-// Annuleren: eigen reservatie of beheer, zolang de wagen niet terug is (een
-// begonnen rit annuleren = niet gereden, 0096). Dat beslist de database
+// Iedereen met Gebruiken mag elke reservatie of rit wijzigen en annuleren,
+// ook die van een ander (0102). Wijzigen ook na de terugkomst (de km en
+// tijdstippen van een teruggebrachte rit verbeter je via ./trip); een lopende
+// rit niet naar een andere wagen (0099). Annuleren zolang de wagen niet terug
+// is (een begonnen rit annuleren = niet gereden, 0096). Dat beslist de database
 // (pool_update_reservation, pool_cancel_reservation).
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {

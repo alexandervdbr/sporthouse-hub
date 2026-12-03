@@ -66,6 +66,7 @@ const reservation = await import('@/app/api/poolwagens/reservations/[id]/route')
 const now = await import('@/app/api/poolwagens/reservations/now/route')
 const arrival = await import('@/app/api/poolwagens/reservations/[id]/arrival/route')
 const closePrevious = await import('@/app/api/poolwagens/reservations/[id]/close-previous/route')
+const correctTrip = await import('@/app/api/poolwagens/reservations/[id]/trip/route')
 const damage = await import('@/app/api/poolwagens/damage/route')
 const damageStatus = await import('@/app/api/poolwagens/damage/[id]/route')
 const liftBlock = await import('@/app/api/poolwagens/damage/[id]/lift-block/route')
@@ -310,6 +311,29 @@ describe('vorige rit afsluiten', () => {
       expect(await statusOf(closePrevious.POST(json('POST', { ...body, ...bad }), params('r2')))).toBe(400)
     }
     expect(state.calls).toEqual([])
+  })
+})
+
+describe('rit verbeteren (0102)', () => {
+  const body = { departure_km: '12.000', arrival_km: '12150', arrived_at: '2026-11-30T17:30', client_name: 'Klant', note: '' }
+  it('ook zonder beheer: de km-standen en een aangepast tijdstip naar de database', async () => {
+    state.user = user(USER)
+    expect(await statusOf(correctTrip.PATCH(json('PATCH', body), params('r1')))).toBe(204)
+    expect(state.rpcArgs.pool_correct_trip).toEqual({
+      p_id: 'r1', p_departed_at: null, p_departure_km: 12000, p_arrived_at: '2026-11-30T16:30:00.000Z', p_arrival_km: 12150,
+      p_client_id: null, p_client_name: 'Klant', p_note: null,
+    })
+  })
+  it('ongeldige km of aankomst vóór vertrek: 400 vóór de database', async () => {
+    state.user = user(USER)
+    for (const bad of [{ arrival_km: '' }, { departure_km: 'abc' }, { arrival_km: '11999' }, { departed_at: '2026-11-30T18:00' }, { arrived_at: 'gisteren' }]) {
+      expect(await statusOf(correctTrip.PATCH(json('PATCH', { ...body, ...bad }), params('r1')))).toBe(400)
+    }
+    expect(state.calls).toEqual([])
+  })
+  it('zonder Gebruiken: 403', async () => {
+    state.user = user([])
+    expect(await statusOf(correctTrip.PATCH(json('PATCH', body), params('r1')))).toBe(403)
   })
 })
 

@@ -49,21 +49,6 @@ export function endangeredReservations(
 }
 
 /**
- * Mag deze gebruiker de reservatie wijzigen? Zoals pool_update_reservation
- * (0099): eigen reservatie of rit zolang de wagen niet teruggebracht is, of
- * beheer altijd. Een lopende rit kan niet naar een andere wagen (ook niet
- * voor beheer); dat regelt het formulier.
- */
-export function canChangeReservation(
-  r: Pick<PoolReservation, 'user_id' | 'created_by' | 'arrived_at'>,
-  userId: string,
-  manage: boolean,
-): boolean {
-  if (manage) return true
-  return !r.arrived_at && (r.user_id === userId || r.created_by === userId)
-}
-
-/**
  * Wordt deze lopende rit weer een gewone reservatie als het vertrek naar
  * startISO verschuift? Ja als het nieuwe vertrek in de toekomst ligt: de
  * database wist dan het vertrek en de rit start vanzelf opnieuw (0099).
@@ -87,21 +72,19 @@ export function hasStarted(r: Pick<PoolReservation, 'departed_at' | 'start_at'>,
 }
 
 /**
- * Mag deze gebruiker de reservatie annuleren? Zoals pool_cancel_reservation
- * (0096): eigen reservatie of beheer, zolang de wagen niet teruggebracht is.
- * Een begonnen rit annuleren betekent: niet gereden.
+ * Mag de reservatie geannuleerd worden? Zoals pool_cancel_reservation (0096):
+ * zolang de wagen niet teruggebracht is. Wie Gebruiken heeft, mag elke
+ * reservatie of rit wijzigen, annuleren en afsluiten, ook die van een ander
+ * (0102); een teruggebrachte rit verbeter je (pool_correct_trip). Een
+ * begonnen rit annuleren betekent: niet gereden.
  */
-export function canCancelReservation(
-  r: Pick<PoolReservation, 'user_id' | 'created_by' | 'arrived_at'>,
-  userId: string,
-  manage: boolean,
-): boolean {
-  return !r.arrived_at && (manage || r.user_id === userId || r.created_by === userId)
+export function canCancelReservation(r: Pick<PoolReservation, 'arrived_at'>): boolean {
+  return !r.arrived_at
 }
 
 /**
  * De rit die deze reservatie tegenhoudt: begonnen maar niet vertrokken, omdat
- * de vorige rit met dezelfde wagen te laat is. Wie de reservatie heeft, kan
+ * de vorige rit met dezelfde wagen te laat is. Iedereen (0102) kan
  * die rit afsluiten (pool_close_previous_trip, 0100).
  */
 export function previousOpenTrip<T extends Pick<PoolReservation, 'id' | 'car_id' | 'start_at' | 'end_at' | 'departed_at' | 'arrived_at'>>(
@@ -110,9 +93,4 @@ export function previousOpenTrip<T extends Pick<PoolReservation, 'id' | 'car_id'
   if (r.departed_at || r.arrived_at || !hasStarted(r, now)) return null
   return reservations.find(o => o.car_id === r.car_id && o.id !== r.id && isOpenTrip(o, now)
     && Date.parse(o.start_at) < Date.parse(r.start_at)) ?? null
-}
-
-/** Mag deze gebruiker vertrek of aankomst registreren? Eigen rit of beheer. */
-export function canRegisterTrip(r: Pick<PoolReservation, 'user_id' | 'created_by'>, userId: string, manage: boolean): boolean {
-  return manage || r.user_id === userId || r.created_by === userId
 }

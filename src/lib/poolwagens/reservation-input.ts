@@ -137,6 +137,41 @@ export function parseArrivalInput(body: unknown): { args: { p_arrived_at: string
   return { args: { p_arrived_at: at, p_km: km } }
 }
 
+export interface TripCorrectionArgs {
+  p_departed_at: string | null
+  p_departure_km: number
+  p_arrived_at: string | null
+  p_arrival_km: number
+  p_client_id: string | null
+  p_client_name: string | null
+  p_note: string | null
+}
+
+/**
+ * Een teruggebrachte rit verbeteren (pool_correct_trip, 0102): beide
+ * kilometerstanden verplicht; een tijdstip dat ontbreekt, blijft zoals het was.
+ */
+export function parseTripCorrectionInput(body: unknown): { args: TripCorrectionArgs } | { error: string } {
+  const b = (body ?? {}) as Body
+  const at = (v: unknown, what: string): { iso: string | null } | { error: string } => {
+    if (v === undefined || v === null || v === '') return { iso: null }
+    const iso = time(v)
+    return iso ? { iso } : { error: `Ongeldig tijdstip van ${what}.` }
+  }
+  const dep = at(b.departed_at, 'vertrek')
+  if ('error' in dep) return dep
+  const arr = at(b.arrived_at, 'aankomst')
+  if ('error' in arr) return arr
+  if (dep.iso && arr.iso && Date.parse(arr.iso) < Date.parse(dep.iso)) return { error: 'De aankomst ligt vóór het vertrek.' }
+  const depKm = parseKm(b.departure_km)
+  const arrKm = parseKm(b.arrival_km)
+  if (depKm === null || arrKm === null) return { error: 'De kilometerstand is een geheel getal vanaf 0.' }
+  if (arrKm < depKm) return { error: `De kilometerstand bij aankomst (${arrKm}) moet minstens die bij vertrek (${depKm}) zijn.` }
+  const c = client(b)
+  if ('error' in c) return c
+  return { args: { p_departed_at: dep.iso, p_departure_km: depKm, p_arrived_at: arr.iso, p_arrival_km: arrKm, ...c, p_note: text(b.note) } }
+}
+
 /** De vorige rit afsluiten: welke, de stand op de teller, en de bevestiging dat de wagen terug is. */
 export function parseClosePreviousInput(body: unknown): { args: { p_previous_id: string; p_km: number } } | { error: string } {
   const b = (body ?? {}) as Body

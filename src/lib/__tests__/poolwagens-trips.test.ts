@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canCancelReservation, canChangeReservation, canRegisterTrip, endangeredReservations, hasStarted, isOpenTrip, previousOpenTrip, restartsLater, tripState } from '@/lib/poolwagens/trips'
+import { canCancelReservation, endangeredReservations, hasStarted, isOpenTrip, previousOpenTrip, restartsLater, tripState } from '@/lib/poolwagens/trips'
 
 const NOW = new Date('2026-11-04T12:00:00Z')
 const h = (hours: number) => new Date(NOW.getTime() + hours * 3600_000).toISOString()
@@ -65,16 +65,6 @@ describe('previousOpenTrip (vorige rit afsluiten)', () => {
 })
 
 describe('rechten op een reservatie (zoals de database)', () => {
-  const mine = { user_id: 'u1', created_by: 'u1', arrived_at: null }
-  it('eigen reservatie of lopende rit, tot de aankomst (0099)', () => {
-    expect(canChangeReservation(mine, 'u1', false)).toBe(true)
-    expect(canChangeReservation({ ...mine, arrived_at: h(-1) }, 'u1', false)).toBe(false)
-    expect(canChangeReservation(mine, 'u2', false)).toBe(false)
-    expect(canChangeReservation({ user_id: 'u3', created_by: 'u1', arrived_at: null }, 'u1', false)).toBe(true)
-  })
-  it('beheer altijd', () => {
-    expect(canChangeReservation({ ...mine, arrived_at: h(-1) }, 'u2', true)).toBe(true)
-  })
   it('vertrek van een lopende rit naar later: weer een reservatie (0099)', () => {
     const trip = { start_at: h(-1), departed_at: h(-1), arrived_at: null }
     expect(restartsLater(trip, h(1), NOW)).toBe(true)
@@ -84,21 +74,13 @@ describe('rechten op een reservatie (zoals de database)', () => {
     expect(restartsLater({ ...trip, arrived_at: h(-0.2) }, h(1), NOW)).toBe(false) // al terug
     expect(restartsLater(trip, null, NOW)).toBe(false)
   })
-  it('annuleren: eigen of beheer, ook een begonnen rit (niet gereden), niet na aankomst', () => {
-    const r = { user_id: 'u1', created_by: 'u1', arrived_at: null }
-    expect(canCancelReservation(r, 'u1', false)).toBe(true)
-    expect(canCancelReservation(r, 'u2', false)).toBe(false)
-    expect(canCancelReservation(r, 'u2', true)).toBe(true)
-    expect(canCancelReservation({ ...r, arrived_at: h(-1) }, 'u1', true)).toBe(false)
+  it('annuleren: iedereen, ook een begonnen rit (niet gereden), niet na aankomst (0102)', () => {
+    expect(canCancelReservation({ arrived_at: null })).toBe(true)
+    expect(canCancelReservation({ arrived_at: h(-1) })).toBe(false)
   })
   it('begonnen: vertrokken, of het gereserveerde uur is voorbij', () => {
     expect(hasStarted({ departed_at: null, start_at: h(1) }, NOW)).toBe(false)
     expect(hasStarted({ departed_at: null, start_at: h(-1) }, NOW)).toBe(true)
     expect(hasStarted({ departed_at: h(-1), start_at: h(-1) }, NOW)).toBe(true)
-  })
-  it('vertrek/aankomst: eigen rit of beheer', () => {
-    expect(canRegisterTrip(mine, 'u1', false)).toBe(true)
-    expect(canRegisterTrip(mine, 'u2', false)).toBe(false)
-    expect(canRegisterTrip(mine, 'u2', true)).toBe(true)
   })
 })
