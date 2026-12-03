@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { History, Loader2 } from 'lucide-react'
+import { History, Loader2, Pencil } from 'lucide-react'
+import TripCorrectionDialog from './TripCorrectionDialog'
 import {
-  ACCENT, EmptyState, ErrorLine, PoolHeader, actionCls, buttonCls, filterBarCls, filterInputCls, km, labelCls, pageBody, panelCls, secondaryCls, send,
+  ACCENT, EmptyState, ErrorLine, Notice, PoolHeader, actionCls, newNotice, buttonCls, filterBarCls, filterInputCls, km, labelCls, pageBody, panelCls, secondaryCls, send,
 } from './ui'
 import type { PoolwagenAccess } from '@/lib/poolwagens/access'
 import { formatShort } from '@/lib/poolwagens/time'
@@ -14,6 +15,9 @@ import type { PoolCar, PoolOptions, PoolReservation } from '@/lib/poolwagens/typ
 // De historiek: alle ritten (vertrokken reservaties), nieuwste eerst, per 50.
 // Filterbaar op wagen, collega, klant en periode, en op open ritten (niet
 // terug terwijl de geplande terugkomst voorbij is).
+// Een teruggebrachte rit verbeter je met het potloodje (0102): iedereen, ook
+// voor de rit van een ander. Een rit die nog onderweg is, wijzig je in de
+// planning.
 
 interface Filters { car: string; user: string; client: string; from: string; to: string; open: boolean }
 const EMPTY: Filters = { car: '', user: '', client: '', from: '', to: '', open: false }
@@ -27,6 +31,9 @@ export default function Historiek({ access }: { access: PoolwagenAccess }) {
   const [data, setData] = useState<{ trips: (PoolReservation & { car_name: string })[]; total: number; pageSize: number } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [correcting, setCorrecting] = useState<(PoolReservation & { car_name: string }) | null>(null)
+  const [reload, setReload] = useState(0)
+  const [notice, setNotice] = useState<{ text: string; id: number } | null>(null)
 
   useEffect(() => {
     // Ook gearchiveerde wagens horen in de historiek, maar die lijst is voor
@@ -54,7 +61,7 @@ export default function Historiek({ access }: { access: PoolwagenAccess }) {
       .catch(e => { if (alive) setError((e as Error).message) })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [query])
+  }, [query, reload])
 
   const set = (k: keyof Filters, v: string | boolean) => { setLoading(true); setPage(0); setFilters(f => ({ ...f, [k]: v })) }
   const now = new Date()
@@ -111,6 +118,7 @@ export default function Historiek({ access }: { access: PoolwagenAccess }) {
           </div>
         </section>
 
+        <Notice notice={notice} onClose={() => setNotice(null)} />
         <ErrorLine>{error}</ErrorLine>
 
         {!data ? (
@@ -131,6 +139,7 @@ export default function Historiek({ access }: { access: PoolwagenAccess }) {
                     {['Wagen', 'Wie', 'Klant', 'Vertrek', 'Aankomst', 'Km vertrek', 'Km aankomst', 'Gereden'].map(h => (
                       <th key={h} className="text-left font-medium px-3 py-2 whitespace-nowrap">{h}</th>
                     ))}
+                    <th className="px-2 py-2"><span className="sr-only">Verbeteren</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -144,6 +153,7 @@ export default function Historiek({ access }: { access: PoolwagenAccess }) {
                       <td className="px-3 py-2 text-zinc-300 tabular-nums whitespace-nowrap">{km(t.departure_km)}</td>
                       <td className="px-3 py-2 text-zinc-300 tabular-nums whitespace-nowrap">{km(t.arrival_km)}</td>
                       <td className="px-3 py-2 text-zinc-100 tabular-nums whitespace-nowrap font-medium">{km(t.driven_km)}</td>
+                      <td className="px-2 py-1 text-right">{t.arrived_at && <EditButton onClick={() => setCorrecting(t)} />}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -163,7 +173,10 @@ export default function Historiek({ access }: { access: PoolwagenAccess }) {
                     {km(t.departure_km)} → {t.arrival_km !== null ? km(t.arrival_km) : '…'}
                     {t.driven_km !== null && <span className="text-zinc-100 font-medium"> = {km(t.driven_km)}</span>}
                   </div>
-                  <div className="text-xs"><Arrival trip={t} now={now} prefix /></div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs"><Arrival trip={t} now={now} prefix /></span>
+                    {t.arrived_at && <EditButton onClick={() => setCorrecting(t)} />}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -180,7 +193,22 @@ export default function Historiek({ access }: { access: PoolwagenAccess }) {
           </div>
         )}
       </div>
+
+      {correcting && (
+        <TripCorrectionDialog trip={correcting} carName={correcting.car_name} clients={options?.clients ?? []}
+          onClose={() => setCorrecting(null)}
+          onSaved={() => { setCorrecting(null); setNotice(newNotice('Rit verbeterd.')); setLoading(true); setReload(r => r + 1) }} />
+      )}
     </div>
+  )
+}
+
+function EditButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button onClick={onClick} title="Rit verbeteren" aria-label="Rit verbeteren"
+      className="p-2 -m-1 rounded-lg text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800">
+      <Pencil size={14} />
+    </button>
   )
 }
 

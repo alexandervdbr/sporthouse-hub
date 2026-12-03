@@ -472,6 +472,8 @@ describe('melding in het reserveerformulier: hoogstens één', () => {
     expect(reservationFormProblem({ ...base, startISO: '2026-11-05T10:00:00Z', endISO: '2026-11-05T09:00:00Z' })).toBe('De terugkomst ligt na het vertrek.')
     expect(reservationFormProblem({ ...base, startISO: '2026-11-03T10:00:00Z', endISO: '2026-11-03T11:00:00Z' })).toBe('Een reservatie in het verleden kan alleen een beheerder maken.')
     expect(reservationFormProblem({ ...base, manage: true, startISO: '2026-11-03T10:00:00Z', endISO: '2026-11-03T11:00:00Z' })).toBeNull()
+    // Wijzigen naar het verleden mag iedereen (0102).
+    expect(reservationFormProblem({ ...base, kind: 'edit', startISO: '2026-11-03T10:00:00Z', endISO: '2026-11-03T11:00:00Z' })).toBeNull()
     expect(reservationFormProblem({ ...base, carId: '6', block: { kind: 'handmatig', reason: 'Wagen 6 is niet beschikbaar (onderhoud)' },
       startISO: '2026-11-06T10:00:00Z', endISO: '2026-11-06T11:00:00Z' })).toBe('Wagen 6 is niet beschikbaar (onderhoud) en kan niet gereserveerd worden.')
   })

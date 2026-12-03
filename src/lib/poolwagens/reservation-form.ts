@@ -6,7 +6,7 @@ import type { PoolCar, PoolPlanning, PoolReservation } from './types'
 
 // Wat het reserveerformulier al ziet vóór het naar de server gaat: één
 // melding, of null. Dezelfde regels als pool_create_reservation en
-// pool_update_reservation (0077/0079/0080); de database beslist, dit spaart
+// pool_update_reservation (0077/0079/0080/0102); de database beslist, dit spaart
 // alleen een vergeefse klik. Zolang er een melding is, staat de knop uit.
 
 export interface FormInput {
@@ -42,7 +42,8 @@ export function reservationFormProblem(i: FormInput): string | null {
     if (end <= i.now.getTime()) return 'De verwachte terugkomst ligt in de toekomst.'
   } else {
     if (end <= start) return 'De terugkomst ligt na het vertrek.'
-    if (end <= i.now.getTime() && !i.manage) return 'Een reservatie in het verleden kan alleen een beheerder maken.'
+    // Wijzigen mag iedereen, ook in het verleden (0102); nieuw in het verleden alleen beheer.
+    if (i.kind === 'new' && end <= i.now.getTime() && !i.manage) return 'Een reservatie in het verleden kan alleen een beheerder maken.'
   }
 
   // Een bestaande reservatie op een geblokkeerde wagen verkorten mag; alles

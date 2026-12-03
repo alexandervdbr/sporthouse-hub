@@ -7,6 +7,7 @@ import PoolwagenGrid, { STATE_COLOR, STATE_LABEL } from './PoolwagenGrid'
 import ReservationDialog, { type ReservationDialogMode } from './ReservationDialog'
 import ReservationDetail from './ReservationDetail'
 import DamageDialog from './DamageDialog'
+import TripCorrectionDialog from './TripCorrectionDialog'
 import NuStatus from './NuStatus'
 import { FuelPinButton } from './FuelCard'
 import AgendaList from './AgendaList'
@@ -39,6 +40,7 @@ type Dialog =
   | { kind: 'form'; mode: ReservationDialogMode }
   | { kind: 'detail'; id: string; initialForm?: 'aankomst' }
   | { kind: 'damage'; carId: string; reservationId: string | null }
+  | { kind: 'correct'; id: string }
 
 const VIEW_LABEL: Record<PoolView, string> = { dag: 'Dag', week: 'Week', maand: 'Maand' }
 
@@ -126,7 +128,7 @@ export default function PoolwagenPlanner({ userId, access }: { userId: string; a
   const departNow = (carId = firstFree) => setDialog({ kind: 'form', mode: { kind: 'now', carId, end: nextHourLocal(new Date(), 3) } })
 
   const noCars = planning && planning.cars.length === 0
-  const open = dialog?.kind === 'detail' ? planning?.reservations.find(r => r.id === dialog.id) ?? null : null
+  const open = dialog?.kind === 'detail' || dialog?.kind === 'correct' ? planning?.reservations.find(r => r.id === dialog.id) ?? null : null
   const isToday = win.days.includes(today)
   const canAct = !!planning && !noCars && access.use
 
@@ -281,10 +283,16 @@ export default function PoolwagenPlanner({ userId, access }: { userId: string; a
           now={now}
           initialForm={dialog.initialForm ?? null}
           onClose={() => setDialog(null)}
-          onEdit={() => setDialog({ kind: 'form', mode: { kind: 'edit', reservation: open } })}
+          // Een teruggebrachte rit verbeter je (tijdstippen en km, 0102); de rest wijzig je.
+          onEdit={() => setDialog(open.arrived_at ? { kind: 'correct', id: open.id } : { kind: 'form', mode: { kind: 'edit', reservation: open } })}
           onReportDamage={() => setDialog({ kind: 'damage', carId: open.car_id, reservationId: open.id })}
           onChanged={msg => { say(msg ?? 'Opgeslagen.'); refresh() }}
         />
+      )}
+      {planning && open && dialog?.kind === 'correct' && (
+        <TripCorrectionDialog trip={open} carName={planning.cars.find(c => c.id === open.car_id)?.name ?? 'Wagen'}
+          clients={options?.clients ?? []}
+          onClose={() => setDialog(null)} onSaved={() => { say('Rit verbeterd.'); refresh() }} />
       )}
       {planning && dialog?.kind === 'damage' && (
         <DamageDialog cars={planning.cars} carId={dialog.carId} reservationId={dialog.reservationId}

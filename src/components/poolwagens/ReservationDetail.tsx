@@ -12,7 +12,7 @@ import { runArrival } from '@/lib/poolwagens/arrival-flow'
 import { arrivalKmError } from '@/lib/poolwagens/km'
 import { parseKm } from '@/lib/poolwagens/car-input'
 import { formatPeriod, formatShort, nowLocal, tripTimeError } from '@/lib/poolwagens/time'
-import { canCancelReservation, canChangeReservation, canRegisterTrip, hasStarted, tripState } from '@/lib/poolwagens/trips'
+import { canCancelReservation, hasStarted, tripState } from '@/lib/poolwagens/trips'
 import type { CarBlock } from '@/lib/poolwagens/blocking'
 import type { PoolCar, PoolReservation } from '@/lib/poolwagens/types'
 
@@ -23,7 +23,9 @@ import type { PoolCar, PoolReservation } from '@/lib/poolwagens/types'
 // Een vertrek registreer je niet meer: de rit start vanzelf op het
 // gereserveerde uur (0096). Niet gereden? Dan kan je de rit annuleren zolang
 // de aankomst niet geregistreerd is. Wijzigen kan ook tot de aankomst (0099):
-// vertrek, terugkomst, klant en notitie, niet de wagen.
+// vertrek, terugkomst, klant en notitie, niet de wagen. Daarna verbeter je de
+// rit: tijdstippen en kilometers (0102). Dat alles mag iedereen, ook voor de
+// reservatie of rit van een ander.
 //
 // Aankomst: het tijdstip staat op "nu" (Brusselse kloktijd). Pas je het niet
 // aan, dan gaat er geen tijdstip mee en neemt de database zijn eigen "nu" —
@@ -56,12 +58,12 @@ export default function ReservationDetail({ reservation: r, car, block, endanger
   onChanged: (message?: string) => void
 }) {
   const state = tripState(r, now)
-  const canChange = canChangeReservation(r, userId, manage)
-  const canTrip = canRegisterTrip(r, userId, manage)
-  const canCancel = canCancelReservation(r, userId, manage)
+  // Iedereen met Gebruiken mag elke reservatie of rit wijzigen, annuleren en
+  // afsluiten, ook die van een ander (0102).
+  const canCancel = canCancelReservation(r)
   // Begonnen maar nog niet terug: de aankomst kan, ook als de database het
   // vertrek nog niet zette (dat doet ze dan bij de aankomst).
-  const canArrive = canTrip && hasStarted(r, now) && !r.arrived_at && !previous
+  const canArrive = hasStarted(r, now) && !r.arrived_at && !previous
   const startForm = initialForm === 'aankomst' && canArrive ? 'aankomst' : null
   // De stand bij vertrek: geregistreerd, of anders de laatst bekende van de wagen.
   const departureKm = r.departure_km ?? car?.current_km ?? null
@@ -155,9 +157,7 @@ export default function ReservationDetail({ reservation: r, car, block, endanger
           <Trash2 size={14} /><span className={iconLabelCls}>{hasStarted(r, now) ? 'Niet gereden' : 'Annuleren'}</span>
         </button>
       )}
-      {canChange && (
-        <button onClick={onEdit} className={secondaryCls}><Pencil size={14} /> Wijzigen</button>
-      )}
+      <button onClick={onEdit} className={secondaryCls}><Pencil size={14} /> {r.arrived_at ? 'Rit verbeteren' : 'Wijzigen'}</button>
       {canArrive && (
         <button data-primary onClick={() => openForm('aankomst')} className={`${buttonCls} text-white`} style={{ backgroundColor: ACCENT }}>
           <LogIn size={14} /> Aankomst registreren
@@ -189,11 +189,11 @@ export default function ReservationDetail({ reservation: r, car, block, endanger
       {state === 'te_laat' && (
         <Warning>De geplande terugkomst is voorbij en de aankomst is nog niet geregistreerd.</Warning>
       )}
-      {previous && canTrip && (
+      {previous && (
         <ClosePreviousTrip key={previous.id} reservationId={r.id} previous={previous} carName={car?.name ?? 'de wagen'}
           onClosed={() => onChanged('Vorige rit afgesloten.')} />
       )}
-      {endangered && !(previous && canTrip) && (
+      {endangered && !previous && (
         <Warning>In het gedrang: de vorige rit met deze wagen is nog niet terug.</Warning>
       )}
       {block && state !== 'teruggebracht' && (
