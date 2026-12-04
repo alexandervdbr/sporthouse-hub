@@ -23,7 +23,7 @@ const OUDE_VAKJES = [
   'preassist', 'preassist_beheer', 'preassist_toevoegen', 'preassist_verwijderen', 'preassist_downloaden',
   'materiaal', 'stats_materiaal', 'materiaal_toevoegen', 'materiaal_verwijderen', 'materiaal_reserveren',
   'reservering_verwijderen', 'materiaal_extern',
-  'wachtwoorden_bekijken', 'wachtwoorden_toevoegen', 'wachtwoorden_verwijderen',
+  'wachtwoorden_bekijken', 'wachtwoorden_toevoegen', 'wachtwoorden_verwijderen', 'wachtwoorden_alle',
   'financien_bekijken', 'financien_beheren',
   'administratie_bekijken', 'administratie_beheren',
   'stijlvoorbeelden',

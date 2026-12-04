@@ -165,13 +165,21 @@ const ALL_MODULES: AccessModule[] = [
 
   {
     key: 'wachtwoorden', label: 'Wachtwoorden', group: 'Gevoelig',
-    hint: 'Welke wachtwoorden iemand ziet stel je per persoon in.',
+    hint: 'Welke wachtwoorden iemand ziet: zie Alle wachtwoorden.',
     levels: [
       { key: 'geen',      label: 'Geen',      adds: [] },
       { key: 'bekijken',  label: 'Bekijken',  adds: ['wachtwoorden_bekijken'] },
       { key: 'toevoegen', label: 'Toevoegen', adds: ['wachtwoorden_toevoegen'] },
       { key: 'beheren',   label: 'Beheren',   adds: ['wachtwoorden_verwijderen'] },
     ],
+  },
+  {
+    // Los van de ladder hierboven: wélke wachtwoorden iemand ziet, niet wat
+    // hij ermee mag. Aan = elk wachtwoord, ook wat later bijkomt. Uit = alleen
+    // wat per persoon is aangevinkt (Beheer → Gebruikers).
+    key: 'wachtwoorden_alle', label: 'Alle wachtwoorden', group: 'Gevoelig',
+    hint: 'Aan: ziet elk wachtwoord, ook nieuwe. Uit: alleen wat per persoon is aangevinkt.',
+    levels: AAN_UIT('wachtwoorden_alle'),
   },
   {
     key: 'financien', label: 'Financiën', group: 'Gevoelig',

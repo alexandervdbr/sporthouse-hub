@@ -758,13 +758,15 @@ function PermissionsPanel({
           <div>
             <div className="flex items-center justify-between mb-2">
               <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest">Wachtwoorden</p>
-              <div className="flex gap-2">
+              {!sections.includes('wachtwoorden_alle') && <div className="flex gap-2">
                 <button onClick={() => setCredIds(allCredentials.map(c => c.id))} className="text-[10px] text-zinc-500 hover:text-zinc-300 transition-colors">Alles</button>
                 <span className="text-zinc-700">·</span>
                 <button onClick={() => setCredIds([])} className="text-[10px] text-zinc-500 hover:text-zinc-300 transition-colors">Geen</button>
-              </div>
+              </div>}
             </div>
-            {!credsReady ? (
+            {sections.includes('wachtwoorden_alle') ? (
+              <p className="text-xs text-zinc-600">Ziet alle wachtwoorden, via de rol (Alle wachtwoorden).</p>
+            ) : !credsReady ? (
               <p className="text-xs text-zinc-600">Laden…</p>
             ) : allCredentials.length === 0 ? (
               <p className="text-xs text-zinc-600">Nog geen wachtwoorden aangemaakt.</p>

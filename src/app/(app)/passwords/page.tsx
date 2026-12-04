@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import PasswordsPage from '@/components/passwords/PasswordsPage'
-import { hasSection } from '@/lib/auth-permissions'
+import { hasSection, isAdminUser } from '@/lib/auth-permissions'
 
 export const metadata = { title: 'Wachtwoorden — Sporthouse' }
 
@@ -19,6 +19,9 @@ export default async function Page() {
 
   const canAdd    = hasSection(user, 'wachtwoorden_toevoegen')
   const canDelete = hasSection(user, 'wachtwoorden_verwijderen')
+  // Importeren is alleen voor admins: in bulk wachtwoorden binnenhalen hoort
+  // bij beheer, niet bij dagelijks gebruik.
+  const canImport = isAdminUser(user)
 
-  return <PasswordsPage canAdd={canAdd} canDelete={canDelete} userId={user.id} />
+  return <PasswordsPage canAdd={canAdd} canDelete={canDelete} canImport={canImport} userId={user.id} />
 }
