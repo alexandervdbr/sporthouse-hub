@@ -424,7 +424,7 @@ function writeCollapsed(userId: string, collapsed: Set<string>) {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-export default function PasswordsPage({ canAdd, canDelete, userId }: { canAdd: boolean; canDelete: boolean; userId: string }) {
+export default function PasswordsPage({ canAdd, canDelete, canImport, userId }: { canAdd: boolean; canDelete: boolean; canImport: boolean; userId: string }) {
   const supabase = createClient()
   const [credentials, setCredentials] = useState<Credential[]>([])
   const [loading, setLoading] = useState(true)
@@ -617,13 +617,15 @@ export default function PasswordsPage({ canAdd, canDelete, userId }: { canAdd: b
                 <ListChecks size={15} />
                 {selecting ? 'Stoppen met selecteren' : 'Selecteren'}
               </button>
-              <button
-                onClick={() => setImportOpen(true)}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-zinc-300 bg-zinc-800 hover:bg-zinc-700 transition-colors"
-              >
-                <Upload size={15} />
-                Importeren
-              </button>
+              {canImport && (
+                <button
+                  onClick={() => setImportOpen(true)}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium text-zinc-300 bg-zinc-800 hover:bg-zinc-700 transition-colors"
+                >
+                  <Upload size={15} />
+                  Importeren
+                </button>
+              )}
               <button
                 onClick={openAdd}
                 className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all"
