@@ -50,8 +50,8 @@ export default function DayAgenda(props: Props) {
         <div className="relative flex-1 min-w-0 lg:hidden">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
           <input type="search" enterKeyHint="search" value={search} onChange={e => onSearch(e.target.value)}
-            placeholder="Zoek materiaal of houder…" aria-label="Zoek materiaal"
-            className={`${inputCls} pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden`} />
+            placeholder="Zoek materiaal…" aria-label="Zoek materiaal of houder"
+            className={`${inputCls} pl-9 ${search ? 'pr-9' : 'pr-3'} [&::-webkit-search-cancel-button]:hidden`} />
           {search && (
             <span className="absolute right-0 top-1/2 -translate-y-1/2"><IconButton label="Zoekopdracht wissen" onClick={() => onSearch('')}><X size={14} /></IconButton></span>
           )}

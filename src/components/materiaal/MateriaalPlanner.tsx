@@ -227,8 +227,8 @@ export default function MateriaalPlanner({ userId, access, initialView, initialD
           {!noUnits && tab === 'planner' && (
             <div className="relative hidden lg:block">
               <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Zoek materiaal of houder…" aria-label="Zoek materiaal"
-                className={`${inputCls} !w-40 2xl:!w-60 pl-9 pr-9`} />
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Zoek materiaal…" aria-label="Zoek materiaal of houder" title="Zoek op materiaal of houder"
+                className={`${inputCls} !w-48 2xl:!w-60 pl-9 ${search ? 'pr-9' : 'pr-3'}`} />
               {search && (
                 <span className="absolute right-0.5 top-1/2 -translate-y-1/2"><IconButton label="Zoekopdracht wissen" onClick={() => setSearch('')}><X size={12} /></IconButton></span>
               )}
