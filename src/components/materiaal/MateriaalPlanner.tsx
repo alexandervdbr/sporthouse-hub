@@ -33,7 +33,7 @@ import {
 const VIEW_KEY = 'materiaal-weergave'
 const VIEW_OPTIONS = PLANNER_VIEWS.map(v => ({ value: v, label: PLANNER_VIEW_LABEL[v] }))
 const UNIT: Record<PlannerView, string> = { day: 'dag', week: 'week', month: 'maand' }
-const LABEL_W: Record<PlannerView, string> = { day: 'lg:w-44', week: 'lg:w-64', month: 'lg:w-32' }
+const LABEL_W: Record<PlannerView, string> = { day: 'lg:w-44', week: 'lg:w-56', month: 'lg:w-32' }
 
 // Browserzaken die de server niet kent: of het een telefoon is, en welke
 // weergave onthouden was. Op de server (en bij de eerste render) "onbekend",
@@ -222,34 +222,36 @@ export default function MateriaalPlanner({ userId, access, initialView, initialD
           {!inView && <Button size="sm" onClick={() => setDate(today)} className="ml-1">Vandaag</Button>}
           {loading && <Loader2 size={14} className="ml-2 animate-spin text-zinc-600" />}
         </div>
-        <div className="order-2 lg:order-4 ml-auto flex items-center gap-2">
+        {/* Telefoon: de knoppen als eigen volle regel onder de titel, Boeken vult de breedte. */}
+        <div className="order-2 lg:order-4 w-full sm:w-auto sm:ml-auto flex items-center gap-2">
           {!noUnits && tab === 'planner' && (
             <div className="relative hidden lg:block">
               <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Zoek materiaal of houder…" aria-label="Zoek materiaal"
-                className={`${inputCls} !w-60 pl-9 pr-9`} />
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Zoek materiaal…" aria-label="Zoek materiaal of houder" title="Zoek op materiaal of houder"
+                className={`${inputCls} !w-48 2xl:!w-60 pl-9 ${search ? 'pr-9' : 'pr-3'}`} />
               {search && (
                 <span className="absolute right-0.5 top-1/2 -translate-y-1/2"><IconButton label="Zoekopdracht wissen" onClick={() => setSearch('')}><X size={12} /></IconButton></span>
               )}
             </div>
           )}
           {access.book && !noUnits && (
-            <Button variant="primary" onClick={() => setDialog({ kind: 'new', kitIds: [], itemIds: [], start: today < window_.start ? window_.start : today, end: today < window_.start ? window_.start : today })}>
+            <Button variant="primary" className="flex-1 sm:flex-none" onClick={() => setDialog({ kind: 'new', kitIds: [], itemIds: [], start: today < window_.start ? window_.start : today, end: today < window_.start ? window_.start : today })}>
               <Plus size={14} /> Boeken
             </Button>
           )}
           <Button variant={tab === 'mijn' ? 'primary' : 'secondary'} aria-pressed={tab === 'mijn'}
+            aria-label="Mijn boekingen" title="Mijn boekingen"
             onClick={() => setTab(t => (t === 'mijn' ? 'planner' : 'mijn'))}>
-            <ListChecks size={14} /> <span className="sm:hidden">Mijn</span><span className="hidden sm:inline">Mijn boekingen</span>
+            <ListChecks size={14} /> <span className="hidden 2xl:inline">Mijn boekingen</span>
           </Button>
           {access.stats && (
             <Link href="/materiaal/statistieken" className={buttonCls('secondary')} aria-label="Statistieken" title="Statistieken">
-              <BarChart3 size={14} /> <span className="hidden sm:inline">Statistieken</span>
+              <BarChart3 size={14} /> <span className="hidden 2xl:inline">Statistieken</span>
             </Link>
           )}
           {access.manageCatalog && (
-            <Link href="/materiaal/beheer" className={buttonCls('secondary')}>
-              <Settings size={14} /> Beheer
+            <Link href="/materiaal/beheer" className={buttonCls('secondary')} aria-label="Beheer" title="Beheer">
+              <Settings size={14} /> <span className="hidden 2xl:inline">Beheer</span>
             </Link>
           )}
         </div>
