@@ -1,8 +1,8 @@
 import { addDays } from './dates'
 
 // Statistieken van de materiaalplanner (/materiaal/statistieken). De
-// database telt (gear_stats, 0104); hier alleen wat de pagina erbovenop
-// doet: periodes kiezen, bezetting, sorteren, de investeringstips en CSV.
+// database telt (gear_stats, 0104–0106); hier alleen wat de pagina erbovenop
+// doet: periodes kiezen, de ranglijst samenstellen, de tekorten en CSV.
 
 export interface StatsItem {
   id: string
@@ -17,6 +17,9 @@ export interface StatsItem {
   bookings: number
   /** Dagen waarop het item via een kit geboekt was. */
   kit_days: number
+  /** Dagen en boekingen waarin het item los zat, niet via een kit (0106). */
+  loose_days: number
+  loose_bookings: number
 }
 
 export interface StatsKit {
@@ -55,6 +58,8 @@ export interface StatsPerson {
   days: number
   /** Elk item apart per dag. */
   item_days: number
+  /** Wat die persoon boekte: kits en losse items, meest eerst (hooguit 15). */
+  units: { id: string; name: string; is_kit: boolean; days: number }[]
 }
 
 export interface GearStats {
@@ -73,14 +78,14 @@ export interface GearStats {
 
 // ─── Periode ─────────────────────────────────────────────────────────────────
 
-export type RangePreset = '30d' | '3m' | '12m' | 'year' | 'all' | 'custom'
+export type RangePreset = 'all' | 'year' | '6m' | 'month' | 'custom'
 
+// Dezelfde keuzes als de oude planner, plus zelf kiezen.
 export const RANGE_PRESETS: { value: RangePreset; label: string }[] = [
-  { value: '30d',  label: '30 dagen' },
-  { value: '3m',   label: '3 maanden' },
-  { value: '12m',  label: '12 maanden' },
-  { value: 'year', label: 'Dit jaar' },
-  { value: 'all',  label: 'Alles' },
+  { value: 'all',    label: 'Alles' },
+  { value: 'year',   label: 'Dit jaar' },
+  { value: '6m',     label: 'Laatste 6 maanden' },
+  { value: 'month',  label: 'Deze maand' },
   { value: 'custom', label: 'Zelf kiezen' },
 ]
 
@@ -99,89 +104,80 @@ function monthsBack(iso: string, months: number): string {
  */
 export function presetRange(preset: Exclude<RangePreset, 'custom'>, today: string): { start: string | null; end: string } {
   switch (preset) {
-    case '30d':  return { start: addDays(today, -29), end: today }
-    case '3m':   return { start: addDays(monthsBack(today, 3), 1), end: today }
-    case '12m':  return { start: addDays(monthsBack(today, 12), 1), end: today }
-    case 'year': return { start: `${today.slice(0, 4)}-01-01`, end: today }
-    case 'all':  return { start: null, end: today }
+    case 'all':   return { start: null, end: today }
+    case 'year':  return { start: `${today.slice(0, 4)}-01-01`, end: today }
+    case '6m':    return { start: addDays(monthsBack(today, 6), 1), end: today }
+    case 'month': return { start: `${today.slice(0, 7)}-01`, end: today }
   }
 }
 
-// ─── Getallen ────────────────────────────────────────────────────────────────
+// ─── Ranglijst ───────────────────────────────────────────────────────────────
 
-/** Bezetting: geboekte dagen ÷ dagen in de periode, 0–1. */
-export function occupancy(days: number, periodDays: number): number {
-  if (periodDays <= 0) return 0
-  return Math.min(1, days / periodDays)
-}
-
-export function formatPercent(fraction: number): string {
-  const pct = fraction * 100
-  if (pct > 0 && pct < 1) return '<1%'
-  return `${Math.round(pct)}%`
-}
-
-export type StatsView = 'items' | 'kits' | 'models'
-export type SortKey = 'name' | 'days' | 'bookings' | 'occupancy' | 'all_taken_days'
-
-/** Een rij van de grote tabel, hetzelfde voor items, kits en modellen. */
-export interface StatsRow {
+/** Eén regel van de ranglijst: een kit of een item. */
+export interface RankRow {
   id: string
+  kind: 'kit' | 'item'
   name: string
-  sub: string | null
-  category_id: string
+  note: string | null
   category: string
   color: string
   days: number
   bookings: number
-  all_taken_days: number | null
-  muted: boolean
+  /** Kan niet geboekt worden (defect, uit dienst, opgeheven): telt niet als "minst gebruikt". */
+  unavailable: boolean
 }
 
-export function rowsFor(view: StatsView, data: GearStats): StatsRow[] {
-  if (view === 'items') {
-    return data.items.map(i => ({
-      id: i.id, name: i.name,
-      sub: [i.model, i.kit ? `in ${i.kit.name}` : null].filter(Boolean).join(' · ') || null,
-      category_id: i.category_id, category: i.category, color: i.color,
-      days: i.days, bookings: i.bookings, all_taken_days: null,
-      muted: i.status === 'uit_dienst',
+const byUse = (a: RankRow, b: RankRow) =>
+  b.days - a.days || b.bookings - a.bookings || a.name.localeCompare(b.name, 'nl')
+
+/**
+ * Wat mensen echt boeken, zoals de oude planner telde: kits als geheel, en
+ * items die los geboekt werden (niet via een kit). Een item dat in een kit
+ * zit, staat er alleen bij als het ook eens los mee ging.
+ */
+export function bookedUnits(data: GearStats): RankRow[] {
+  const kits: RankRow[] = data.kits
+    .filter(k => !k.dissolved || k.days > 0)
+    .map(k => ({
+      id: k.id, kind: 'kit', name: k.name,
+      note: k.dissolved ? 'kit · opgeheven' : 'kit',
+      category: k.category, color: k.color, days: k.days, bookings: k.bookings,
+      unavailable: k.dissolved,
     }))
-  }
-  if (view === 'kits') {
-    return data.kits.map(k => ({
-      id: k.id, name: k.name,
-      sub: `${k.items} ${k.items === 1 ? 'item' : 'items'}${k.dissolved ? ' · opgeheven' : ''}`,
-      category_id: k.category_id, category: k.category, color: k.color,
-      days: k.days, bookings: k.bookings, all_taken_days: null,
-      muted: k.dissolved,
+  const loose: RankRow[] = data.items
+    .filter(i => i.kit ? i.loose_days > 0 : (i.status !== 'uit_dienst' || i.loose_days > 0))
+    .map(i => ({
+      id: i.id, kind: 'item', name: i.name,
+      note: i.kit ? `los, uit ${i.kit.name}` : i.model,
+      category: i.category, color: i.color, days: i.loose_days, bookings: i.loose_bookings,
+      unavailable: i.status === 'defect' || i.status === 'uit_dienst',
     }))
-  }
-  return data.models.map(m => ({
-    id: m.key, name: m.model,
-    sub: `${m.units} in dienst${m.peak > 0 ? ` · max. ${m.peak} tegelijk` : ''}`,
-    category_id: m.category_id, category: m.category, color: m.color,
-    days: m.days, bookings: m.bookings, all_taken_days: m.all_taken_days,
-    muted: m.units === 0,
-  }))
+  return [...kits, ...loose].sort(byUse)
 }
 
-export function sortRows(rows: StatsRow[], key: SortKey, dir: 'asc' | 'desc'): StatsRow[] {
-  const sign = dir === 'asc' ? 1 : -1
-  const value = (r: StatsRow): number | string =>
-    key === 'name' ? r.name.toLocaleLowerCase('nl')
-      : key === 'bookings' ? r.bookings
-        : key === 'all_taken_days' ? (r.all_taken_days ?? -1)
-          : r.days // dagen en bezetting sorteren hetzelfde
-  return [...rows].sort((a, b) => {
-    const va = value(a), vb = value(b)
-    if (va < vb) return -sign
-    if (va > vb) return sign
-    return a.name.localeCompare(b.name, 'nl')
-  })
+/** Elk item apart, ook wat via een kit mee ging (batterijen, kaarten, …). */
+export function allItems(data: GearStats): RankRow[] {
+  return data.items
+    .filter(i => i.status !== 'uit_dienst' || i.days > 0)
+    .map(i => ({
+      id: i.id, kind: 'item' as const, name: i.name,
+      note: [i.model, i.kit ? `in ${i.kit.name}` : null].filter(Boolean).join(' · ') || null,
+      category: i.category, color: i.color, days: i.days, bookings: i.bookings,
+      unavailable: i.status === 'defect' || i.status === 'uit_dienst',
+    }))
+    .sort(byUse)
 }
 
-// ─── Investeringstips ────────────────────────────────────────────────────────
+/** Meest gebruikt: de eerste met minstens één dag. */
+export function mostUsed(rows: RankRow[]): RankRow | null {
+  return [...rows].sort(byUse).find(r => r.days > 0) ?? null
+}
+
+/** Minst gebruikt: van wat geboekt kón worden, het minst. */
+export function leastUsed(rows: RankRow[]): RankRow | null {
+  const bookable = rows.filter(r => !r.unavailable)
+  return bookable.sort((a, b) => a.days - b.days || a.bookings - b.bookings || a.name.localeCompare(b.name, 'nl'))[0] ?? null
+}
 
 /** Modellen die op minstens één dag helemaal weg waren, meest eerst. */
 export function shortages(models: StatsModel[], limit = 5): StatsModel[] {
@@ -189,17 +185,6 @@ export function shortages(models: StatsModel[], limit = 5): StatsModel[] {
     .filter(m => m.units > 0 && m.all_taken_days > 0)
     .sort((a, b) => b.all_taken_days - a.all_taken_days || b.days - a.days || a.model.localeCompare(b.model, 'nl'))
     .slice(0, limit)
-}
-
-/**
- * Items in dienst die (bijna) niet gebruikt werden: hooguit `threshold` van
- * de periode bezet. Minst gebruikt eerst. Defecte items tellen niet: die kon
- * niemand boeken.
- */
-export function rarelyUsed(items: StatsItem[], periodDays: number, threshold = 0.05): StatsItem[] {
-  return items
-    .filter(i => i.status !== 'uit_dienst' && i.status !== 'defect' && occupancy(i.days, periodDays) <= threshold)
-    .sort((a, b) => a.days - b.days || a.bookings - b.bookings || a.name.localeCompare(b.name, 'nl'))
 }
 
 // ─── Labels ──────────────────────────────────────────────────────────────────
@@ -213,6 +198,8 @@ export function monthLabel(month: string): string {
   return `${MONTHS[Number(m) - 1] ?? m} '${y.slice(2)}`
 }
 
+export const daysLabel = (n: number) => `${n} ${n === 1 ? 'dag' : 'dagen'}`
+
 // ─── CSV ─────────────────────────────────────────────────────────────────────
 
 function csvCell(value: string | number | null): string {
@@ -222,18 +209,11 @@ function csvCell(value: string | number | null): string {
 }
 
 /**
- * De tabel als CSV voor Excel (puntkomma, zoals Excel in België verwacht;
+ * De ranglijst als CSV voor Excel (puntkomma, zoals Excel in België verwacht;
  * met BOM zodat é en ë goed openen).
  */
-export function toCsv(view: StatsView, rows: StatsRow[], periodDays: number): string {
-  const header = ['Naam', view === 'items' ? 'Model / kit' : 'Info', 'Categorie', 'Dagen gebruikt', 'Boekingen', 'Bezetting (%)']
-  if (view === 'models') header.push('Dagen alles weg')
-  const lines = rows.map(r => {
-    const cells: (string | number | null)[] = [
-      r.name, r.sub, r.category, r.days, r.bookings, Math.round(occupancy(r.days, periodDays) * 100),
-    ]
-    if (view === 'models') cells.push(r.all_taken_days)
-    return cells.map(csvCell).join(';')
-  })
-  return '﻿' + [header.map(csvCell).join(';'), ...lines].join('\r\n')
+export function toCsv(rows: RankRow[]): string {
+  const header = ['Naam', 'Info', 'Categorie', 'Dagen', 'Boekingen']
+  const lines = rows.map(r => [r.name, r.note, r.category, r.days, r.bookings].map(csvCell).join(';'))
+  return '\uFEFF' + [header.map(csvCell).join(';'), ...lines].join('\r\n')
 }
