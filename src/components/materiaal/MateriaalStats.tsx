@@ -2,18 +2,20 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowDown, ArrowUp, ChevronRight, Download, Loader2, Search, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, Download, Loader2, Search, TrendingDown, TrendingUp, X } from 'lucide-react'
 import { todayInBrussels } from '@/lib/gear/dates'
 import {
-  RANGE_PRESETS, WEEKDAYS, formatPercent, monthLabel, occupancy, presetRange, rarelyUsed, rowsFor, shortages, sortRows, toCsv,
+  RANGE_PRESETS, WEEKDAYS, buyCandidates, comparablePrevious, formatPercent, fragileItems, unusedItems, monthLabel, occupancy, pairShare,
+  presetRange, rowsFor, skippedKitParts, sortRows, spareModels, toCsv, trend,
   type GearStats, type RangePreset, type SortKey, type StatsRow, type StatsView,
 } from '@/lib/gear/stats'
 import { ACCENT, Button, ErrorLine, IconButton, Segmented, Select, inputCls } from './ui'
 
-// /materiaal/statistieken: wat het meest gebruikt wordt, wat te vaak
-// helemaal weg is, en wat stof vergaart — om te beslissen wat er bij moet.
-// Alles wordt in de database geteld (gear_stats); deze pagina haalt één
-// samenvatting op per keer dat de periode of de categorie verandert.
+// /materiaal/statistieken, opgebouwd rond vier vragen: moet er iets bij,
+// kan er iets weg, wat gaat samen mee, en hoe wordt er geboekt. Onderaan
+// alle cijfers per item, kit en model. Alles wordt in de database geteld
+// (gear_stats); deze pagina haalt één samenvatting op per keer dat de
+// periode of de categorie verandert.
 
 const VIEWS: { value: StatsView; label: string }[] = [
   { value: 'items', label: 'Items' },
@@ -23,9 +25,8 @@ const VIEWS: { value: StatsView; label: string }[] = [
 
 type Selection = { view: StatsView; row: StatsRow } | null
 
-/** De tabel toont eerst zoveel rijen; "Toon meer" laadt er telkens zoveel bij. */
-const FIRST_ROWS = 10
-const MORE_ROWS = 25
+/** Lijsten scrollen binnen hun kader, zodat de pagina niet meeschuift. */
+const SCROLL_BOX = 'max-h-72 overflow-y-auto overscroll-contain pr-1'
 
 function query(params: Record<string, string | null | undefined>) {
   const q = new URLSearchParams()
@@ -83,11 +84,6 @@ export default function MateriaalStats() {
     return () => ctrl.abort()
   }, [requestKey])
 
-  // Hoeveel rijen open staan, voor deze weergave, zoekopdracht en periode;
-  // verandert een van die drie, dan begint het weer bij FIRST_ROWS.
-  const listKey = `${view}|${search}|${requestKey}`
-  const [shownRows, setShownRows] = useState({ key: '', count: FIRST_ROWS })
-  const visibleCount = shownRows.key === listKey ? shownRows.count : FIRST_ROWS
 
   const rows = useMemo(() => {
     if (!data) return []
@@ -121,9 +117,21 @@ export default function MateriaalStats() {
     URL.revokeObjectURL(a.href)
   }
 
-  const short = data ? shortages(data.models) : []
-  const rare = data ? rarelyUsed(data.items, data.days) : []
-  const top = data?.items.find(i => i.days > 0) ?? null
+  function open(v: StatsView, id: string) {
+    if (!data) return
+    const row = rowsFor(v, data).find(r => r.id === id)
+    if (row) setSelected({ view: v, row })
+  }
+
+  const buy = data ? buyCandidates(data.models) : []
+  const fragile = data ? fragileItems(data.items) : []
+  const unused = data ? unusedItems(data.items) : []
+  const spare = data ? spareModels(data.models) : []
+  const skipped = data ? skippedKitParts(data.kit_gaps) : []
+  const prev = data ? comparablePrevious(data) : null
+  const prevTitle = prev ? `Vorige periode: ${fmtDate(prev.start)} – ${fmtDate(prev.end)}` : undefined
+  const b = data?.behaviour ?? null
+  const noModels = !!data && data.models.length === 0
 
   return (
     <div className="h-full overflow-y-auto">
@@ -176,54 +184,126 @@ export default function MateriaalStats() {
           loading && <div className="py-16 flex justify-center"><Loader2 size={20} className="animate-spin text-zinc-600" /></div>
         ) : (
           <div className={`space-y-6 transition-opacity ${loading ? 'opacity-60' : ''}`}>
-            {/* Kerncijfers */}
+            {/* Kerncijfers, met de vorige even lange periode ernaast */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <Kpi label="Boekingen" value={data.totals.bookings} />
-              <Kpi label="Itemdagen" value={data.totals.item_days} hint="Elk item apart: een kit van 12 items één dag = 12" />
-              <Kpi label="Geboekt door" value={data.totals.people} hint={data.totals.people === 1 ? 'persoon of klant' : 'personen of klanten'} />
-              <Kpi label="Meest gebruikt" value={top ? `${top.days} d` : '—'} hint={top?.name ?? 'Nog niets geboekt'} />
+              <Kpi label="Boekingen" value={data.totals.bookings} trend={trend(data.totals.bookings, prev?.bookings)} title={prevTitle} />
+              <Kpi label="Boekingsdagen" value={data.totals.booking_days} trend={trend(data.totals.booking_days, prev?.booking_days)} title={prevTitle}
+                hint="Elke boeking telt één keer per dag" />
+              <Kpi label="Dagen met een tekort" value={data.totals.short_days} trend={trend(data.totals.short_days, prev?.short_days)} title={prevTitle}
+                upIsBad warn={data.totals.short_days > 0} hint={noModels ? 'Vul Model in bij de items' : 'Een model was helemaal weg'} />
+              <Kpi label="Achteraf ingegeven" value={b && b.bookings ? formatPercent(b.after_the_fact / b.bookings) : '—'}
+                warn={!!b && b.bookings > 0 && b.after_the_fact / b.bookings >= 0.2}
+                hint={b ? `${b.after_the_fact} van ${b.bookings} boekingen` : undefined} />
             </div>
 
-            {/* Investeringstips */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <Card title="Te vaak alles weg" subtitle="Dagen waarop elk exemplaar van een model geboekt was">
-                {short.length === 0 ? (
-                  <Empty>
-                    {data.models.length === 0
-                      ? <>Vul bij de items het veld <span className="text-zinc-300">Model</span> in (Beheer); dan zie je hier welk model tekortschiet.</>
-                      : 'Geen enkel model was helemaal weg in deze periode.'}
-                  </Empty>
-                ) : (
-                  <ul className="space-y-2">
-                    {short.map(m => (
-                      <li key={m.key}>
-                        <button onClick={() => { changeView('models'); setSelected({ view: 'models', row: rowsFor('models', data).find(r => r.id === m.key)! }) }}
-                          className="w-full flex items-center gap-3 text-left group">
-                          <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: m.color }} />
-                          <span className="flex-1 min-w-0">
-                            <span className="block text-sm text-zinc-200 truncate group-hover:underline">{m.model}</span>
-                            <span className="block text-[11px] text-zinc-500">{m.units} in dienst · {m.days} dagen gebruikt</span>
-                          </span>
-                          <span className="text-sm font-semibold text-amber-300 tabular-nums whitespace-nowrap">{m.all_taken_days} {m.all_taken_days === 1 ? 'dag' : 'dagen'}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
-              <Card title="Weinig gebruikt" subtitle="In dienst en hooguit 5% van de periode geboekt">
-                {rare.length === 0 ? (
-                  <Empty>Al het materiaal in dienst werd regelmatig gebruikt.</Empty>
-                ) : (
-                  <RareList items={rare} onOpen={id => {
-                    changeView('items')
-                    const row = rowsFor('items', data).find(r => r.id === id)
-                    if (row) setSelected({ view: 'items', row })
-                  }} />
-                )}
-              </Card>
-            </div>
+            {/* Bijkopen? */}
+            <Section title="Moet er iets bij?">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <Card title="Te vaak alles weg" subtitle="Modellen waarvan je er meerdere hebt: dagen waarop ze allemaal geboekt waren, of er nog maar één vrij was">
+                  {noModels ? (
+                    <Empty>Vul bij de items het veld <span className="text-zinc-300">Model</span> in (Beheer); dan zie je hier welk model tekortschiet.</Empty>
+                  ) : (
+                    <>
+                      <RankList empty="Van geen enkel model waren ze allemaal (of op één na) tegelijk weg." rows={buy.map(m => ({
+                        key: m.key, color: m.color, name: m.model,
+                        sub: `${m.units} in dienst`,
+                        value: m.all_taken_days > 0
+                          ? <span className="text-amber-300 font-semibold">{daysLabel(m.all_taken_days)} alle {m.units} weg</span>
+                          : <span className="text-zinc-300">{daysLabel(m.near_days)} nog één vrij</span>,
+                        extra: m.all_taken_days > 0 && m.near_days > 0 ? `en ${daysLabel(m.near_days)} nog één vrij` : undefined,
+                        onClick: () => { changeView('models'); open('models', m.key) },
+                      }))} />
+                      <p className="mt-3 text-[11px] text-zinc-500">
+                        Wat er maar één keer is, staat hier niet: dat is altijd &ldquo;alles weg&rdquo; zodra het geboekt is. Zie daarvoor de bezetting bij Alle cijfers.
+                      </p>
+                    </>
+                  )}
+                </Card>
+                <Card title="Gaat vaak stuk" subtitle="Keren dat een item in deze periode defect of beperkt werd gemeld">
+                  <RankList empty="Niets defect of beperkt gemeld in deze periode." rows={fragile.map(i => ({
+                    key: i.id, color: i.color, name: i.name, sub: i.model ?? undefined,
+                    value: <span className="text-amber-300 font-semibold">{i.breaks}× gemeld</span>,
+                    extra: i.status !== 'ok' ? `nu ${i.status === 'uit_dienst' ? 'uit dienst' : i.status}` : undefined,
+                    onClick: () => { changeView('items'); open('items', i.id) },
+                  }))} />
+                </Card>
+              </div>
+            </Section>
 
+            {/* Wegdoen? */}
+            <Section title="Kan er iets weg?">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                <Card title="Niet gebruikt" subtitle="In dienst en in deze hele periode niet geboekt">
+                  <RankList empty="Alles in dienst werd in deze periode minstens één keer geboekt." rows={unused.map(({ item: i, never }) => ({
+                    key: i.id, color: i.color, name: i.name, sub: [i.model, i.kit ? `in ${i.kit.name}` : null].filter(Boolean).join(' · ') || undefined,
+                    value: <span className="text-zinc-300">{never ? 'nog nooit geboekt' : `laatst ${fmtDate(i.last_used!)}`}</span>,
+                    onClick: () => { changeView('items'); open('items', i.id) },
+                  }))} />
+                </Card>
+                <Card title="Meer dan nodig" subtitle="Modellen waarvan er in deze periode nooit allemaal tegelijk nodig waren">
+                  {noModels ? <Empty>Vul bij de items het veld Model in om dit te zien.</Empty> : (
+                    <RankList empty="Van elk model waren ooit alle exemplaren tegelijk nodig." rows={spare.map(m => ({
+                      key: m.key, color: m.color, name: m.model,
+                      sub: `${m.units} in dienst`,
+                      value: <span className="text-zinc-300">{m.peak === 0 ? 'niet geboekt' : `nooit meer dan ${m.peak} tegelijk`}</span>,
+                      onClick: () => { changeView('models'); open('models', m.key) },
+                    }))} />
+                  )}
+                </Card>
+                <Card title="Blijft thuis uit de kit" subtitle="Onderdelen die niet altijd meegingen als hun kit geboekt werd">
+                  <RankList empty="Elke kit ging telkens volledig mee." rows={skipped.map(g => ({
+                    key: `${g.kit_id}:${g.item_id}`, name: g.item, sub: `uit ${g.kit}`,
+                    value: <span className="text-zinc-300">{g.left_out} van {g.kit_bookings} keer thuis</span>,
+                    onClick: () => { changeView('kits'); open('kits', g.kit_id) },
+                  }))} />
+                </Card>
+              </div>
+            </Section>
+
+            {/* Samen geboekt */}
+            <Section title="Wat gaat samen mee?">
+              <Card title="Vaak samen geboekt" subtitle="Kits en modellen die vaak in dezelfde boeking zitten: kandidaat om samen te voegen tot (een grotere) kit">
+                <RankList empty="Nog geen combinaties die minstens twee keer samen gingen." rows={data.pairs.map(p => ({
+                  key: `${p.a}|${p.b}`,
+                  name: <>{p.a}{p.a_kind === 'kit' && <span className="text-zinc-500"> (kit)</span>} <span className="text-zinc-500">+</span> {p.b}{p.b_kind === 'kit' && <span className="text-zinc-500"> (kit)</span>}</>,
+                  value: <span className="text-zinc-300">{p.together}× samen</span>,
+                  extra: `${formatPercent(pairShare(p))} van de keren`,
+                }))} />
+              </Card>
+            </Section>
+
+            {/* Hoe er geboekt wordt */}
+            <Section title="Hoe wordt er geboekt?">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                <Card title="Boekgedrag" subtitle="Boekingen die in deze periode beginnen">
+                  {!b || b.bookings + b.cancelled === 0 ? <Empty>Nog geen boekingen in deze periode.</Empty> : (
+                    <dl className="space-y-2 text-sm">
+                      <Fact label="Op voorhand (mediaan)" value={b.lead_median === null ? '—' : daysLabel(Math.round(b.lead_median))} />
+                      <Fact label="Minstens een week op voorhand" value={share(b.ahead, b.bookings)} />
+                      <Fact label="Op de dag zelf of de dag ervoor" value={share(b.last_minute, b.bookings)} />
+                      <Fact label="Achteraf ingegeven" value={share(b.after_the_fact, b.bookings)} warn={b.bookings > 0 && b.after_the_fact / b.bookings >= 0.2} />
+                      <Fact label="Gemiddelde duur" value={b.avg_length === null ? '—' : `${String(b.avg_length).replace('.', ',')} ${b.avg_length === 1 ? 'dag' : 'dagen'}`} />
+                      <Fact label="Geannuleerd" value={`${b.cancelled}${b.cancelled ? ` (${b.cancelled_late} op het laatst)` : ''}`} />
+                    </dl>
+                  )}
+                </Card>
+                <Card title="Per maand" subtitle="Boekingsdagen: elke boeking telt één keer per dag">
+                  <Columns values={data.months.map(m => ({ label: monthLabel(m.month), value: m.booking_days, title: `${m.bookings} boekingen` }))} />
+                </Card>
+                <Card title="Per weekdag" subtitle="Boekingsdagen: elke boeking telt één keer per dag">
+                  <Columns values={data.weekdays.map(w => ({ label: WEEKDAYS[w.dow - 1], value: w.booking_days, dim: w.dow >= 6 }))} />
+                </Card>
+                <Card title="Per persoon" subtitle="Dagen met materiaal mee, en aantal boekingen">
+                  <PeopleList people={data.people} />
+                </Card>
+                <Card title="Per klant" subtitle="Boekingsdagen voor een klant, en aantal boekingen">
+                  <ClientList clients={data.clients} />
+                </Card>
+              </div>
+            </Section>
+
+            {/* Alle cijfers */}
+            <Section title="Alle cijfers">
             {/* Grote tabel */}
             <div className="rounded-xl border border-zinc-800 overflow-hidden">
               <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-zinc-800">
@@ -252,8 +332,8 @@ export default function MateriaalStats() {
               ) : (
                 <>
                 {/* Telefoon: elke rij als blok, de cijfers op een eigen regel. */}
-                <ul className="sm:hidden">
-                  {rows.slice(0, visibleCount).map(r => {
+                <ul className="sm:hidden max-h-[28rem] overflow-y-auto overscroll-contain">
+                  {rows.map(r => {
                     const occ = occupancy(r.days, data.days)
                     return (
                       <li key={r.id} className={`border-b border-zinc-800/60 last:border-0 ${r.muted ? 'opacity-50' : ''}`}>
@@ -280,9 +360,9 @@ export default function MateriaalStats() {
                     )
                   })}
                 </ul>
-                <div className="hidden sm:block overflow-x-auto">
+                <div className="hidden sm:block overflow-x-auto max-h-[32rem] overflow-y-auto overscroll-contain">
                   <table className="w-full text-sm">
-                    <thead>
+                    <thead className="sticky top-0 z-10 bg-zinc-950">
                       <tr className="text-[11px] uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
                         <SortHead label="Naam" k="name" sort={sort} onSort={toggleSort} align="left" />
                         <SortHead label="Dagen" k="days" sort={sort} onSort={toggleSort} />
@@ -292,7 +372,7 @@ export default function MateriaalStats() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.slice(0, visibleCount).map(r => {
+                      {rows.map(r => {
                         const occ = occupancy(r.days, data.days)
                         const active = selected?.view === view && selected.row.id === r.id
                         return (
@@ -328,49 +408,13 @@ export default function MateriaalStats() {
                 </div>
                 </>
               )}
-              {(rows.length > visibleCount || visibleCount > FIRST_ROWS) && (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 border-t border-zinc-800 text-xs">
-                  <span className="text-zinc-500 mr-auto">{Math.min(visibleCount, rows.length)} van {rows.length}</span>
-                  {rows.length > visibleCount ? (
-                    <>
-                      <button onClick={() => setShownRows({ key: listKey, count: visibleCount + MORE_ROWS })}
-                        className="font-medium text-zinc-300 hover:text-white">
-                        Toon {Math.min(MORE_ROWS, rows.length - visibleCount)} meer
-                      </button>
-                      {rows.length - visibleCount > MORE_ROWS && (
-                        <button onClick={() => setShownRows({ key: listKey, count: rows.length })}
-                          className="font-medium text-zinc-400 hover:text-zinc-200">
-                          Toon alle {rows.length}
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    <button onClick={() => setShownRows({ key: listKey, count: FIRST_ROWS })}
-                      className="font-medium text-zinc-400 hover:text-zinc-200">
-                      Minder tonen
-                    </button>
-                  )}
-                </div>
-              )}
               {view === 'items' && (
                 <p className="px-4 py-2.5 border-t border-zinc-800 text-[11px] text-zinc-500">
                   Een kit boeken telt ook voor elk item erin. Items uit dienst staan er alleen bij als ze in deze periode geboekt waren.
                 </p>
               )}
             </div>
-
-            {/* Personen, maanden, weekdagen */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-              <Card title="Per persoon" subtitle="Dagen met materiaal mee, en aantal boekingen">
-                <PeopleList people={data.people} />
-              </Card>
-              <Card title="Per maand" subtitle="Boekingsdagen: elke boeking telt één keer per dag">
-                <Columns values={data.months.map(m => ({ label: monthLabel(m.month), value: m.booking_days, title: `${m.bookings} boekingen` }))} />
-              </Card>
-              <Card title="Per weekdag" subtitle="Boekingsdagen: elke boeking telt één keer per dag">
-                <Columns values={data.weekdays.map(w => ({ label: WEEKDAYS[w.dow - 1], value: w.booking_days, dim: w.dow >= 6 }))} />
-              </Card>
-            </div>
+            </Section>
           </div>
         )}
       </div>
@@ -384,12 +428,41 @@ export default function MateriaalStats() {
 
 // ─── Bouwstenen ──────────────────────────────────────────────────────────────
 
-function Kpi({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+function Kpi({ label, value, hint, trend: t, upIsBad, warn, title }: {
+  label: string; value: ReactNode; hint?: string
+  trend?: { delta: number; pct: number | null } | null; upIsBad?: boolean; warn?: boolean; title?: string
+}) {
+  const bad = t && t.delta !== 0 && (t.delta > 0) === !!upIsBad
   return (
-    <div className="rounded-xl border border-zinc-800 px-4 py-3 min-w-0">
+    <div className="rounded-xl border border-zinc-800 px-4 py-3 min-w-0" title={title}>
       <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 truncate">{label}</p>
-      <p className="mt-1 text-2xl font-semibold text-zinc-100 tabular-nums">{value}</p>
-      {hint && <p className="text-xs text-zinc-500 truncate" title={hint}>{hint}</p>}
+      <p className={`mt-1 text-2xl font-semibold tabular-nums ${warn ? 'text-amber-300' : 'text-zinc-100'}`}>{value}</p>
+      {t ? (
+        <p className={`flex items-center gap-1 text-xs truncate ${t.delta === 0 ? 'text-zinc-500' : bad ? 'text-amber-300' : 'text-emerald-400'}`}>
+          {t.delta > 0 ? <TrendingUp size={12} /> : t.delta < 0 ? <TrendingDown size={12} /> : null}
+          {t.delta === 0 ? 'gelijk aan' : `${t.delta > 0 ? '+' : '−'}${Math.abs(t.delta)}${t.pct !== null ? ` (${t.delta > 0 ? '+' : '−'}${formatPercent(Math.abs(t.pct))})` : ''} t.o.v.`} vorige periode
+        </p>
+      ) : hint ? <p className="text-xs text-zinc-500 truncate" title={hint}>{hint}</p> : null}
+    </div>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+const share = (n: number, total: number) => total > 0 ? `${formatPercent(n / total)} (${n})` : '—'
+
+function Fact({ label, value, warn }: { label: string; value: ReactNode; warn?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-zinc-400">{label}</dt>
+      <dd className={`tabular-nums whitespace-nowrap ${warn ? 'text-amber-300 font-semibold' : 'text-zinc-100'}`}>{value}</dd>
     </div>
   )
 }
@@ -397,7 +470,7 @@ function Kpi({ label, value, hint }: { label: string; value: ReactNode; hint?: s
 function Card({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
     <section className="rounded-xl border border-zinc-800 p-4 min-w-0">
-      <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
+      <h3 className="text-sm font-semibold text-zinc-100">{title}</h3>
       {subtitle && <p className="text-xs text-zinc-500 mt-0.5 mb-3">{subtitle}</p>}
       {children}
     </section>
@@ -425,42 +498,61 @@ function SortHead({ label, k, sort, onSort, align = 'right', className = '', tit
   )
 }
 
-function RareList({ items, onOpen }: { items: GearStats['items']; onOpen: (id: string) => void }) {
-  const [all, setAll] = useState(false)
-  const shown = all ? items : items.slice(0, 6)
+type RankRow = {
+  key: string; name: ReactNode; sub?: string; color?: string
+  value: ReactNode; extra?: string; onClick?: () => void
+}
+
+/** Een rangschikking; lang, dan scrollt ze binnen haar kader. */
+function RankList({ rows, empty }: { rows: RankRow[]; empty: string }) {
+  if (rows.length === 0) return <Empty>{empty}</Empty>
   return (
     <>
-      <ul className="space-y-1.5">
-        {shown.map(i => (
-          <li key={i.id}>
-            <button onClick={() => onOpen(i.id)} className="w-full flex items-center gap-3 text-left group">
-              <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: i.color }} />
-              <span className="flex-1 min-w-0 text-sm text-zinc-300 truncate group-hover:underline">{i.name}</span>
-              <span className={`text-xs tabular-nums whitespace-nowrap ${i.days === 0 ? 'text-zinc-500' : 'text-zinc-400'}`}>
-                {i.days === 0 ? 'nooit' : `${i.days} ${i.days === 1 ? 'dag' : 'dagen'}`}
+      <ul className={`space-y-2.5 ${SCROLL_BOX}`}>
+        {rows.map(r => {
+          const body = (
+            <>
+              {r.color && <span className="mt-1.5 w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: r.color }} />}
+              <span className="flex-1 min-w-0">
+                <span className={`block text-sm text-zinc-200 break-words ${r.onClick ? 'group-hover:underline' : ''}`}>{r.name}</span>
+                {r.sub && <span className="block text-[11px] text-zinc-500 truncate">{r.sub}</span>}
               </span>
-            </button>
-          </li>
-        ))}
+              <span className="text-right flex-shrink-0">
+                <span className="block text-xs tabular-nums whitespace-nowrap">{r.value}</span>
+                {r.extra && <span className="block text-[11px] text-zinc-500 whitespace-nowrap">{r.extra}</span>}
+              </span>
+            </>
+          )
+          return (
+            <li key={r.key}>
+              {r.onClick
+                ? <button onClick={r.onClick} className="w-full flex items-start gap-3 text-left group">{body}</button>
+                : <div className="flex items-start gap-3">{body}</div>}
+            </li>
+          )
+        })}
       </ul>
-      {items.length > 6 && (
-        <button onClick={() => setAll(a => !a)} className="mt-2 text-xs font-medium text-zinc-400 hover:text-zinc-200">
-          {all ? 'Minder tonen' : `Alle ${items.length} tonen`}
-        </button>
-      )}
     </>
   )
 }
 
+function ClientList({ clients }: { clients: GearStats['clients'] }) {
+  return (
+    <RankList empty="Geen boekingen voor een klant in deze periode." rows={clients.map(c => ({
+      key: c.id, name: c.name,
+      value: <span className="text-zinc-300">{daysLabel(c.booking_days)}</span>,
+      extra: `${c.bookings} ${c.bookings === 1 ? 'boeking' : 'boekingen'}`,
+    }))} />
+  )
+}
+
 function PeopleList({ people }: { people: GearStats['people'] }) {
-  const [all, setAll] = useState(false)
   if (people.length === 0) return <Empty>Niemand boekte in deze periode.</Empty>
   const max = Math.max(...people.map(p => p.days), 1)
-  const shown = all ? people : people.slice(0, 8)
   return (
     <>
-      <ul className="space-y-2">
-        {shown.map(p => (
+      <ul className={`space-y-2 ${SCROLL_BOX}`}>
+        {people.map(p => (
           <li key={`${p.is_client}:${p.name}`} className="min-w-0">
             <div className="flex items-baseline justify-between gap-2 text-xs">
               <span className="text-zinc-300 truncate">{p.name}{p.is_client && <span className="text-zinc-500"> · klant</span>}</span>
@@ -474,11 +566,6 @@ function PeopleList({ people }: { people: GearStats['people'] }) {
           </li>
         ))}
       </ul>
-      {people.length > 8 && (
-        <button onClick={() => setAll(a => !a)} className="mt-2 text-xs font-medium text-zinc-400 hover:text-zinc-200">
-          {all ? 'Minder tonen' : `Alle ${people.length} tonen`}
-        </button>
-      )}
     </>
   )
 }
@@ -542,6 +629,8 @@ function DetailPanel({ selection, data, range, category, onClose }: {
   }, [requestKey])
 
   const kind = { items: 'Item', kits: 'Kit', models: 'Model' }[view]
+  const model = view === 'models' ? data.models.find(m => m.key === row.id) : undefined
+  const item = view === 'items' ? data.items.find(i => i.id === row.id) : undefined
   const occ = occupancy(row.days, data.days)
   const href = view === 'items' ? `/materiaal/item/${row.id}` : view === 'kits' ? `/materiaal/kit/${row.id}` : null
 
@@ -562,7 +651,12 @@ function DetailPanel({ selection, data, range, category, onClose }: {
           <MiniKpi label="Dagen" value={row.days} />
           <MiniKpi label="Bezetting" value={formatPercent(occ)} />
           <MiniKpi label="Boekingen" value={row.bookings} />
-          {view === 'models' && <MiniKpi label="Alles weg" value={`${row.all_taken_days ?? 0} d`} warn={!!row.all_taken_days} />}
+          {model && <MiniKpi label="Alles weg" value={`${model.all_taken_days} d`} warn={model.all_taken_days > 0} />}
+          {model && model.units >= 2 && <MiniKpi label="Nog één vrij" value={`${model.near_days} d`} />}
+          {model && <MiniKpi label="Max. tegelijk" value={`${model.peak} / ${model.units}`} />}
+          {model && <MiniKpi label="Meldingen" value={model.breaks} warn={model.breaks > 0} />}
+          {item && <MiniKpi label="Laatst gebruikt" value={item.last_used ? fmtDate(item.last_used) : 'nooit'} />}
+          {item && <MiniKpi label="Meldingen" value={item.breaks} warn={item.breaks > 0} />}
         </div>
         {view === 'models' && (
           <p className="text-xs text-zinc-500">

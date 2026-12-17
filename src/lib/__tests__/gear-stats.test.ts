@@ -1,23 +1,25 @@
 import { describe, it, expect } from 'vitest'
 import {
-  presetRange, occupancy, formatPercent, rowsFor, sortRows, shortages, rarelyUsed, monthLabel, toCsv,
-  type GearStats, type StatsItem, type StatsModel,
+  presetRange, occupancy, formatPercent, rowsFor, sortRows, monthLabel, toCsv,
+  trend, comparablePrevious, buyCandidates, fragileItems, unusedItems, spareModels, skippedKitParts, pairShare,
+  type GearStats, type StatsItem, type StatsModel, type StatsPair,
 } from '@/lib/gear/stats'
 
 const item = (over: Partial<StatsItem>): StatsItem => ({
   id: 'i', name: 'Item', model: null, status: 'ok', category_id: 'c', category: 'LENZEN', color: '#000',
-  kit: null, days: 0, bookings: 0, kit_days: 0, ...over,
+  kit: null, days: 0, bookings: 0, kit_days: 0, last_used: null, since: '2026-01-01', breaks: 0, ...over,
 })
 
 const model = (over: Partial<StatsModel>): StatsModel => ({
   key: 'm', model: 'Model', units: 2, category_id: 'c', category: 'LENZEN', color: '#000',
-  days: 0, all_taken_days: 0, peak: 0, bookings: 0, ...over,
+  days: 0, all_taken_days: 0, near_days: 0, peak: 0, bookings: 0, breaks: 0, ...over,
 })
 
 const data = (over: Partial<GearStats>): GearStats => ({
-  start: '2026-12-01', end: '2026-12-31', days: 31,
-  totals: { bookings: 0, booking_days: 0, item_days: 0, people: 0 },
-  items: [], kits: [], models: [], people: [], months: [], weekdays: [], ...over,
+  start: '2026-12-01', end: '2026-12-31', days: 31, first_booking: null,
+  totals: { bookings: 0, booking_days: 0, item_days: 0, people: 0, short_days: 0 }, previous: null,
+  items: [], kits: [], models: [], people: [], pairs: [], kit_gaps: [], behaviour: null, clients: [],
+  months: [], weekdays: [], ...over,
 })
 
 describe('presetRange', () => {
@@ -79,28 +81,80 @@ describe('rowsFor / sortRows', () => {
   })
 })
 
-describe('shortages', () => {
-  it('alleen modellen die echt helemaal weg waren, meest eerst', () => {
-    const out = shortages([
+describe('trend', () => {
+  it('verschil en procent; geen procent vanaf nul, niets zonder vorige periode', () => {
+    expect(trend(12, 8)).toEqual({ delta: 4, pct: 0.5 })
+    expect(trend(3, 0)).toEqual({ delta: 3, pct: null })
+    expect(trend(3, null)).toBeNull()
+  })
+})
+
+describe('buyCandidates', () => {
+  it('alles weg of bijna, alles weg eerst; alleen modellen met minstens twee in dienst', () => {
+    const out = buyCandidates([
       model({ key: 'a', model: 'A', all_taken_days: 2 }),
-      model({ key: 'b', model: 'B', all_taken_days: 0, days: 20 }),
-      model({ key: 'c', model: 'C', all_taken_days: 7 }),
+      model({ key: 'b', model: 'B', near_days: 9 }),
+      model({ key: 'c', model: 'C', all_taken_days: 7, near_days: 1 }),
       model({ key: 'd', model: 'D', all_taken_days: 4, units: 0 }),
+      model({ key: 'e', model: 'E', days: 20 }),
+      model({ key: 'f', model: 'F', units: 1, all_taken_days: 30 }),
+    ])
+    expect(out.map(m => m.key)).toEqual(['c', 'a', 'b'])
+  })
+})
+
+describe('fragileItems', () => {
+  it('alleen met meldingen, vaakst eerst', () => {
+    expect(fragileItems([item({ id: 'a', breaks: 1 }), item({ id: 'b' }), item({ id: 'c', breaks: 3 })]).map(i => i.id)).toEqual(['c', 'a'])
+  })
+})
+
+describe('unusedItems', () => {
+  it('niet geboekt in de periode: nooit eerst, dan langst geleden; defect en uit dienst niet', () => {
+    const out = unusedItems([
+      item({ id: 'recent', last_used: '2026-11-20' }),
+      item({ id: 'nooit' }),
+      item({ id: 'lang', last_used: '2026-08-01' }),
+      item({ id: 'gebruikt', days: 2, last_used: '2026-12-10' }),
+      item({ id: 'defect', status: 'defect' }),
+      item({ id: 'weg', status: 'uit_dienst' }),
+    ])
+    expect(out.map(x => [x.item.id, x.never])).toEqual([['nooit', true], ['lang', false], ['recent', false]])
+  })
+})
+
+describe('comparablePrevious', () => {
+  const prev = { start: '2026-11-01', end: '2026-11-30', bookings: 0, booking_days: 0, item_days: 0, people: 0, short_days: 0 }
+  it('alleen als de planner in de vorige periode al gebruikt werd', () => {
+    expect(comparablePrevious(data({ previous: prev, first_booking: '2026-11-15' }))).toBeNull()
+    expect(comparablePrevious(data({ previous: prev, first_booking: '2026-10-01' }))).toBe(prev)
+    expect(comparablePrevious(data({ previous: prev, first_booking: null }))).toBeNull()
+  })
+})
+
+describe('spareModels', () => {
+  it('meer in huis dan ooit tegelijk nodig, grootste overschot eerst', () => {
+    const out = spareModels([
+      model({ key: 'a', model: 'A', units: 4, peak: 2 }),
+      model({ key: 'b', model: 'B', units: 2, peak: 2 }),
+      model({ key: 'c', model: 'C', units: 3, peak: 0 }),
+      model({ key: 'd', model: 'D', units: 1, peak: 0 }),
     ])
     expect(out.map(m => m.key)).toEqual(['c', 'a'])
   })
 })
 
-describe('rarelyUsed', () => {
-  it('in dienst en hooguit 5% bezet; defect en uit dienst tellen niet', () => {
-    const out = rarelyUsed([
-      item({ id: 'nooit', days: 0 }),
-      item({ id: 'weinig', days: 1, bookings: 1 }),
-      item({ id: 'veel', days: 10 }),
-      item({ id: 'defect', days: 0, status: 'defect' }),
-      item({ id: 'weg', days: 0, status: 'uit_dienst' }),
-    ], 30)
-    expect(out.map(i => i.id)).toEqual(['nooit', 'weinig'])
+describe('skippedKitParts', () => {
+  it('minstens twee kitboekingen, in verhouding vaakst thuisgelaten eerst', () => {
+    const g = (kit_bookings: number, left_out: number) => ({ kit_id: 'k', kit: 'K', item_id: `${kit_bookings}/${left_out}`, item: 'I', kit_bookings, left_out })
+    expect(skippedKitParts([g(1, 1), g(4, 1), g(10, 4), g(2, 2), g(5, 0)]).map(x => x.item_id)).toEqual(['2/2', '10/4', '4/1'])
+  })
+})
+
+describe('pairShare', () => {
+  it('ten opzichte van het minst geboekte van de twee', () => {
+    const p: StatsPair = { a: 'A', a_kind: 'kit', a_bookings: 20, b: 'B', b_kind: 'item', b_bookings: 10, together: 9 }
+    expect(pairShare(p)).toBe(0.9)
   })
 })
 
