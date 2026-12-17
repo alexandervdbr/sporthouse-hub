@@ -25,11 +25,7 @@ const VIEWS: { value: StatsView; label: string }[] = [
 
 type Selection = { view: StatsView; row: StatsRow } | null
 
-/** De tabel toont eerst zoveel rijen; "Toon meer" laadt er telkens zoveel bij. */
-const FIRST_ROWS = 10
-const MORE_ROWS = 25
-
-/** Uitgeklapte lijsten scrollen binnen hun kader, zodat de pagina niet meeschuift. */
+/** Lijsten scrollen binnen hun kader, zodat de pagina niet meeschuift. */
 const SCROLL_BOX = 'max-h-72 overflow-y-auto overscroll-contain pr-1'
 
 function query(params: Record<string, string | null | undefined>) {
@@ -88,12 +84,6 @@ export default function MateriaalStats() {
     return () => ctrl.abort()
   }, [requestKey])
 
-  // Hoeveel rijen open staan, voor deze weergave, zoekopdracht en periode;
-  // verandert een van die drie, dan begint het weer bij FIRST_ROWS.
-  const listKey = `${view}|${search}|${requestKey}`
-  const [shownRows, setShownRows] = useState({ key: '', count: FIRST_ROWS })
-  const visibleCount = shownRows.key === listKey ? shownRows.count : FIRST_ROWS
-  const expanded = visibleCount > FIRST_ROWS
 
   const rows = useMemo(() => {
     if (!data) return []
@@ -273,7 +263,7 @@ export default function MateriaalStats() {
             {/* Samen geboekt */}
             <Section title="Wat gaat samen mee?">
               <Card title="Vaak samen geboekt" subtitle="Kits en modellen die vaak in dezelfde boeking zitten: kandidaat om samen te voegen tot (een grotere) kit">
-                <RankList limit={8} empty="Nog geen combinaties die minstens twee keer samen gingen." rows={data.pairs.map(p => ({
+                <RankList empty="Nog geen combinaties die minstens twee keer samen gingen." rows={data.pairs.map(p => ({
                   key: `${p.a}|${p.b}`,
                   name: <>{p.a}{p.a_kind === 'kit' && <span className="text-zinc-500"> (kit)</span>} <span className="text-zinc-500">+</span> {p.b}{p.b_kind === 'kit' && <span className="text-zinc-500"> (kit)</span>}</>,
                   value: <span className="text-zinc-300">{p.together}× samen</span>,
@@ -342,8 +332,8 @@ export default function MateriaalStats() {
               ) : (
                 <>
                 {/* Telefoon: elke rij als blok, de cijfers op een eigen regel. */}
-                <ul className={`sm:hidden ${expanded ? 'max-h-[28rem] overflow-y-auto overscroll-contain' : ''}`}>
-                  {rows.slice(0, visibleCount).map(r => {
+                <ul className="sm:hidden max-h-[28rem] overflow-y-auto overscroll-contain">
+                  {rows.map(r => {
                     const occ = occupancy(r.days, data.days)
                     return (
                       <li key={r.id} className={`border-b border-zinc-800/60 last:border-0 ${r.muted ? 'opacity-50' : ''}`}>
@@ -370,7 +360,7 @@ export default function MateriaalStats() {
                     )
                   })}
                 </ul>
-                <div className={`hidden sm:block overflow-x-auto ${expanded ? 'max-h-[32rem] overflow-y-auto overscroll-contain' : ''}`}>
+                <div className="hidden sm:block overflow-x-auto max-h-[32rem] overflow-y-auto overscroll-contain">
                   <table className="w-full text-sm">
                     <thead className="sticky top-0 z-10 bg-zinc-950">
                       <tr className="text-[11px] uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
@@ -382,7 +372,7 @@ export default function MateriaalStats() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.slice(0, visibleCount).map(r => {
+                      {rows.map(r => {
                         const occ = occupancy(r.days, data.days)
                         const active = selected?.view === view && selected.row.id === r.id
                         return (
@@ -417,30 +407,6 @@ export default function MateriaalStats() {
                   </table>
                 </div>
                 </>
-              )}
-              {(rows.length > visibleCount || visibleCount > FIRST_ROWS) && (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 border-t border-zinc-800 text-xs">
-                  <span className="text-zinc-500 mr-auto">{Math.min(visibleCount, rows.length)} van {rows.length}</span>
-                  {rows.length > visibleCount ? (
-                    <>
-                      <button onClick={() => setShownRows({ key: listKey, count: visibleCount + MORE_ROWS })}
-                        className="font-medium text-zinc-300 hover:text-white">
-                        Toon {Math.min(MORE_ROWS, rows.length - visibleCount)} meer
-                      </button>
-                      {rows.length - visibleCount > MORE_ROWS && (
-                        <button onClick={() => setShownRows({ key: listKey, count: rows.length })}
-                          className="font-medium text-zinc-400 hover:text-zinc-200">
-                          Toon alle {rows.length}
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    <button onClick={() => setShownRows({ key: listKey, count: FIRST_ROWS })}
-                      className="font-medium text-zinc-400 hover:text-zinc-200">
-                      Minder tonen
-                    </button>
-                  )}
-                </div>
               )}
               {view === 'items' && (
                 <p className="px-4 py-2.5 border-t border-zinc-800 text-[11px] text-zinc-500">
@@ -537,15 +503,13 @@ type RankRow = {
   value: ReactNode; extra?: string; onClick?: () => void
 }
 
-/** Een korte rangschikking: eerst `limit` rijen, de rest achter "Alle N tonen". */
-function RankList({ rows, empty, limit = 5 }: { rows: RankRow[]; empty: string; limit?: number }) {
-  const [all, setAll] = useState(false)
+/** Een rangschikking; lang, dan scrollt ze binnen haar kader. */
+function RankList({ rows, empty }: { rows: RankRow[]; empty: string }) {
   if (rows.length === 0) return <Empty>{empty}</Empty>
-  const shown = all ? rows : rows.slice(0, limit)
   return (
     <>
-      <ul className={`space-y-2.5 ${all ? SCROLL_BOX : ''}`}>
-        {shown.map(r => {
+      <ul className={`space-y-2.5 ${SCROLL_BOX}`}>
+        {rows.map(r => {
           const body = (
             <>
               {r.color && <span className="mt-1.5 w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: r.color }} />}
@@ -568,18 +532,13 @@ function RankList({ rows, empty, limit = 5 }: { rows: RankRow[]; empty: string; 
           )
         })}
       </ul>
-      {rows.length > limit && (
-        <button onClick={() => setAll(a => !a)} className="mt-3 text-xs font-medium text-zinc-400 hover:text-zinc-200">
-          {all ? 'Minder tonen' : `Alle ${rows.length} tonen`}
-        </button>
-      )}
     </>
   )
 }
 
 function ClientList({ clients }: { clients: GearStats['clients'] }) {
   return (
-    <RankList limit={8} empty="Geen boekingen voor een klant in deze periode." rows={clients.map(c => ({
+    <RankList empty="Geen boekingen voor een klant in deze periode." rows={clients.map(c => ({
       key: c.id, name: c.name,
       value: <span className="text-zinc-300">{daysLabel(c.booking_days)}</span>,
       extra: `${c.bookings} ${c.bookings === 1 ? 'boeking' : 'boekingen'}`,
@@ -588,14 +547,12 @@ function ClientList({ clients }: { clients: GearStats['clients'] }) {
 }
 
 function PeopleList({ people }: { people: GearStats['people'] }) {
-  const [all, setAll] = useState(false)
   if (people.length === 0) return <Empty>Niemand boekte in deze periode.</Empty>
   const max = Math.max(...people.map(p => p.days), 1)
-  const shown = all ? people : people.slice(0, 8)
   return (
     <>
-      <ul className={`space-y-2 ${all ? SCROLL_BOX : ''}`}>
-        {shown.map(p => (
+      <ul className={`space-y-2 ${SCROLL_BOX}`}>
+        {people.map(p => (
           <li key={`${p.is_client}:${p.name}`} className="min-w-0">
             <div className="flex items-baseline justify-between gap-2 text-xs">
               <span className="text-zinc-300 truncate">{p.name}{p.is_client && <span className="text-zinc-500"> · klant</span>}</span>
@@ -609,11 +566,6 @@ function PeopleList({ people }: { people: GearStats['people'] }) {
           </li>
         ))}
       </ul>
-      {people.length > 8 && (
-        <button onClick={() => setAll(a => !a)} className="mt-2 text-xs font-medium text-zinc-400 hover:text-zinc-200">
-          {all ? 'Minder tonen' : `Alle ${people.length} tonen`}
-        </button>
-      )}
     </>
   )
 }
