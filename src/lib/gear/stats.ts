@@ -51,6 +51,9 @@ export interface StatsPerson {
   name: string
   is_client: boolean
   bookings: number
+  /** Dagen waarop die persoon iets geboekt had (0105). */
+  days: number
+  /** Elk item apart per dag. */
   item_days: number
 }
 
@@ -58,13 +61,14 @@ export interface GearStats {
   start: string
   end: string
   days: number
-  totals: { bookings: number; item_days: number; people: number }
+  /** booking_days: elke boeking telt één keer per dag (0105); item_days: elk item apart. */
+  totals: { bookings: number; booking_days: number; item_days: number; people: number }
   items: StatsItem[]
   kits: StatsKit[]
   models: StatsModel[]
   people: StatsPerson[]
-  months: { month: string; item_days: number; bookings: number }[]
-  weekdays: { dow: number; item_days: number }[]
+  months: { month: string; item_days: number; bookings: number; booking_days: number }[]
+  weekdays: { dow: number; item_days: number; booking_days: number }[]
 }
 
 // ─── Periode ─────────────────────────────────────────────────────────────────

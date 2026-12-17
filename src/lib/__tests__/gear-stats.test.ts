@@ -16,7 +16,7 @@ const model = (over: Partial<StatsModel>): StatsModel => ({
 
 const data = (over: Partial<GearStats>): GearStats => ({
   start: '2026-12-01', end: '2026-12-31', days: 31,
-  totals: { bookings: 0, item_days: 0, people: 0 },
+  totals: { bookings: 0, booking_days: 0, item_days: 0, people: 0 },
   items: [], kits: [], models: [], people: [], months: [], weekdays: [], ...over,
 })
 

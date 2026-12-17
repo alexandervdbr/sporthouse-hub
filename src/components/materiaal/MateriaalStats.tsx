@@ -162,7 +162,7 @@ export default function MateriaalStats() {
             {/* Kerncijfers */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <Kpi label="Boekingen" value={data.totals.bookings} />
-              <Kpi label="Dagen materiaal in gebruik" value={data.totals.item_days} hint="Som over alle items" />
+              <Kpi label="Itemdagen" value={data.totals.item_days} hint="Elk item apart: een kit van 12 items één dag = 12" />
               <Kpi label="Geboekt door" value={data.totals.people} hint={data.totals.people === 1 ? 'persoon of klant' : 'personen of klanten'} />
               <Kpi label="Meest gebruikt" value={top ? `${top.days} d` : '—'} hint={top?.name ?? 'Nog niets geboekt'} />
             </div>
@@ -281,14 +281,14 @@ export default function MateriaalStats() {
 
             {/* Personen, maanden, weekdagen */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-              <Card title="Per persoon" subtitle="Dagen materiaal in gebruik">
+              <Card title="Per persoon" subtitle="Dagen met materiaal mee, en aantal boekingen">
                 <PeopleList people={data.people} />
               </Card>
-              <Card title="Per maand" subtitle="Dagen materiaal in gebruik">
-                <Columns values={data.months.map(m => ({ label: monthLabel(m.month), value: m.item_days, title: `${m.bookings} boekingen` }))} />
+              <Card title="Per maand" subtitle="Boekingsdagen: elke boeking telt één keer per dag">
+                <Columns values={data.months.map(m => ({ label: monthLabel(m.month), value: m.booking_days, title: `${m.bookings} boekingen` }))} />
               </Card>
-              <Card title="Per weekdag" subtitle="Dagen materiaal in gebruik">
-                <Columns values={data.weekdays.map(w => ({ label: WEEKDAYS[w.dow - 1], value: w.item_days, dim: w.dow >= 6 }))} />
+              <Card title="Per weekdag" subtitle="Boekingsdagen: elke boeking telt één keer per dag">
+                <Columns values={data.weekdays.map(w => ({ label: WEEKDAYS[w.dow - 1], value: w.booking_days, dim: w.dow >= 6 }))} />
               </Card>
             </div>
           </div>
@@ -375,7 +375,7 @@ function RareList({ items, onOpen }: { items: GearStats['items']; onOpen: (id: s
 function PeopleList({ people }: { people: GearStats['people'] }) {
   const [all, setAll] = useState(false)
   if (people.length === 0) return <Empty>Niemand boekte in deze periode.</Empty>
-  const max = Math.max(...people.map(p => p.item_days), 1)
+  const max = Math.max(...people.map(p => p.days), 1)
   const shown = all ? people : people.slice(0, 8)
   return (
     <>
@@ -384,10 +384,12 @@ function PeopleList({ people }: { people: GearStats['people'] }) {
           <li key={`${p.is_client}:${p.name}`} className="min-w-0">
             <div className="flex items-baseline justify-between gap-2 text-xs">
               <span className="text-zinc-300 truncate">{p.name}{p.is_client && <span className="text-zinc-500"> · klant</span>}</span>
-              <span className="text-zinc-400 tabular-nums whitespace-nowrap" title={`${p.bookings} boekingen`}>{p.item_days}</span>
+              <span className="text-zinc-400 tabular-nums whitespace-nowrap" title={`${p.item_days} itemdagen`}>
+                {p.days} {p.days === 1 ? 'dag' : 'dagen'}<span className="text-zinc-600"> · {p.bookings} {p.bookings === 1 ? 'boeking' : 'boekingen'}</span>
+              </span>
             </div>
             <div className="mt-1 h-1.5 rounded-full bg-zinc-800 overflow-hidden">
-              <div className="h-full rounded-full" style={{ width: `${(p.item_days / max) * 100}%`, backgroundColor: ACCENT }} />
+              <div className="h-full rounded-full" style={{ width: `${(p.days / max) * 100}%`, backgroundColor: ACCENT }} />
             </div>
           </li>
         ))}
@@ -493,8 +495,8 @@ function DetailPanel({ selection, data, range, category, onClose }: {
         {detail && (
           <>
             <section>
-              <h3 className="text-xs font-semibold text-zinc-300 mb-2">Per maand</h3>
-              <Columns values={detail.months.map(m => ({ label: monthLabel(m.month), value: m.item_days, title: `${m.bookings} boekingen` }))} />
+              <h3 className="text-xs font-semibold text-zinc-300 mb-2">Per maand <span className="font-normal text-zinc-500">· boekingsdagen</span></h3>
+              <Columns values={detail.months.map(m => ({ label: monthLabel(m.month), value: m.booking_days, title: `${m.bookings} boekingen` }))} />
             </section>
             <section>
               <h3 className="text-xs font-semibold text-zinc-300 mb-2">Geboekt door</h3>
