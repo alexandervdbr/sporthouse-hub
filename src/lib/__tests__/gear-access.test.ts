@@ -6,16 +6,16 @@ const withSections = (sections: string[]) => ({ app_metadata: { permissions: { s
 
 describe('gearAccess', () => {
   it('niet ingelogd mag niets', () => {
-    expect(gearAccess(null)).toEqual({ view: false, book: false, manageCatalog: false, reorderCategories: false })
+    expect(gearAccess(null)).toEqual({ view: false, book: false, manageCatalog: false, reorderCategories: false, stats: false })
   })
 
   it('volgt de niveaus van de module Materiaal', () => {
     expect(gearAccess(withSections(['materiaal']))).toEqual(
-      { view: true, book: false, manageCatalog: false, reorderCategories: false })
+      { view: true, book: false, manageCatalog: false, reorderCategories: false, stats: false })
     expect(gearAccess(withSections(['materiaal', 'materiaal_reserveren']))).toEqual(
-      { view: true, book: true, manageCatalog: false, reorderCategories: false })
+      { view: true, book: true, manageCatalog: false, reorderCategories: false, stats: false })
     expect(gearAccess(withSections(['materiaal', 'materiaal_reserveren', 'reservering_verwijderen', 'materiaal_toevoegen']))).toEqual(
-      { view: true, book: true, manageCatalog: true, reorderCategories: false })
+      { view: true, book: true, manageCatalog: true, reorderCategories: false, stats: false })
   })
 
   it('een account zonder ingestelde rechten mag alles, zoals pré-assist', () => {
@@ -23,7 +23,7 @@ describe('gearAccess', () => {
   })
 
   it('beheer mag alles', () => {
-    expect(gearAccess(withSections(['beheer']))).toEqual({ view: true, book: true, manageCatalog: true, reorderCategories: true })
+    expect(gearAccess(withSections(['beheer']))).toEqual({ view: true, book: true, manageCatalog: true, reorderCategories: true, stats: true })
   })
 
   it('categorieën herschikken: alleen platformbeheerders (beheer), niet het niveau Beheren', () => {
@@ -32,9 +32,14 @@ describe('gearAccess', () => {
     expect(gearAccess({ app_metadata: {} }).reorderCategories).toBe(false)
   })
 
+  it('statistieken: het niveau Beheren (stats_materiaal), niet Reserveren', () => {
+    expect(gearAccess(withSections(['materiaal', 'materiaal_reserveren'])).stats).toBe(false)
+    expect(gearAccess(withSections(['materiaal', 'materiaal_reserveren', 'reservering_verwijderen', 'materiaal_toevoegen', 'materiaal_verwijderen', 'stats_materiaal', 'materiaal_extern'])).stats).toBe(true)
+  })
+
   it('een freelancer-account mag niets, ook zonder rechten-object', () => {
     expect(gearAccess({ app_metadata: { freelancer: true } })).toEqual(
-      { view: false, book: false, manageCatalog: false, reorderCategories: false })
+      { view: false, book: false, manageCatalog: false, reorderCategories: false, stats: false })
   })
 })
 
