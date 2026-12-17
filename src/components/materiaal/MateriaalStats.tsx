@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ArrowDown, ArrowUp, ChevronRight, Download, Loader2, Search, TrendingDown, TrendingUp, X } from 'lucide-react'
 import { todayInBrussels } from '@/lib/gear/dates'
 import {
-  IDLE_DAYS, RANGE_PRESETS, WEEKDAYS, buyCandidates, formatPercent, fragileItems, idleItems, monthLabel, occupancy, pairShare,
+  RANGE_PRESETS, WEEKDAYS, buyCandidates, comparablePrevious, formatPercent, fragileItems, unusedItems, monthLabel, occupancy, pairShare,
   presetRange, rowsFor, skippedKitParts, sortRows, spareModels, toCsv, trend,
   type GearStats, type RangePreset, type SortKey, type StatsRow, type StatsView,
 } from '@/lib/gear/stats'
@@ -131,10 +131,10 @@ export default function MateriaalStats() {
 
   const buy = data ? buyCandidates(data.models) : []
   const fragile = data ? fragileItems(data.items) : []
-  const idle = data ? idleItems(data.items, data.end) : []
+  const unused = data ? unusedItems(data.items) : []
   const spare = data ? spareModels(data.models) : []
   const skipped = data ? skippedKitParts(data.kit_gaps) : []
-  const prev = data?.previous ?? null
+  const prev = data ? comparablePrevious(data) : null
   const prevTitle = prev ? `Vorige periode: ${fmtDate(prev.start)} – ${fmtDate(prev.end)}` : undefined
   const b = data?.behaviour ?? null
   const noModels = !!data && data.models.length === 0
@@ -195,8 +195,8 @@ export default function MateriaalStats() {
               <Kpi label="Boekingen" value={data.totals.bookings} trend={trend(data.totals.bookings, prev?.bookings)} title={prevTitle} />
               <Kpi label="Boekingsdagen" value={data.totals.booking_days} trend={trend(data.totals.booking_days, prev?.booking_days)} title={prevTitle}
                 hint="Elke boeking telt één keer per dag" />
-              <Kpi label="Dagen alles weg" value={data.totals.short_days} trend={trend(data.totals.short_days, prev?.short_days)} title={prevTitle}
-                upIsBad warn={data.totals.short_days > 0} hint={noModels ? 'Vul Model in bij de items' : 'Opgeteld over alle modellen'} />
+              <Kpi label="Dagen met een tekort" value={data.totals.short_days} trend={trend(data.totals.short_days, prev?.short_days)} title={prevTitle}
+                upIsBad warn={data.totals.short_days > 0} hint={noModels ? 'Vul Model in bij de items' : 'Een model was helemaal weg'} />
               <Kpi label="Achteraf ingegeven" value={b && b.bookings ? formatPercent(b.after_the_fact / b.bookings) : '—'}
                 warn={!!b && b.bookings > 0 && b.after_the_fact / b.bookings >= 0.2}
                 hint={b ? `${b.after_the_fact} van ${b.bookings} boekingen` : undefined} />
@@ -205,19 +205,24 @@ export default function MateriaalStats() {
             {/* Bijkopen? */}
             <Section title="Moet er iets bij?">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <Card title="Te vaak (bijna) alles weg" subtitle="Dagen waarop elk exemplaar van een model geboekt was, of er nog maar één vrij was">
+                <Card title="Te vaak alles weg" subtitle="Modellen waarvan je er meerdere hebt: dagen waarop ze allemaal geboekt waren, of er nog maar één vrij was">
                   {noModels ? (
                     <Empty>Vul bij de items het veld <span className="text-zinc-300">Model</span> in (Beheer); dan zie je hier welk model tekortschiet.</Empty>
                   ) : (
-                    <RankList empty="Geen enkel model kwam in de buurt van zijn laatste exemplaar." rows={buy.map(m => ({
-                      key: m.key, color: m.color, name: m.model,
-                      sub: `${m.units} in dienst · max. ${m.peak} tegelijk`,
-                      value: m.all_taken_days > 0
-                        ? <span className="text-amber-300 font-semibold">{daysLabel(m.all_taken_days)} alles weg</span>
-                        : <span className="text-zinc-400">{daysLabel(m.near_days)} nog één vrij</span>,
-                      extra: m.all_taken_days > 0 && m.near_days > 0 ? `+ ${daysLabel(m.near_days)} nog één vrij` : undefined,
-                      onClick: () => { changeView('models'); open('models', m.key) },
-                    }))} />
+                    <>
+                      <RankList empty="Van geen enkel model waren ze allemaal (of op één na) tegelijk weg." rows={buy.map(m => ({
+                        key: m.key, color: m.color, name: m.model,
+                        sub: `${m.units} in dienst`,
+                        value: m.all_taken_days > 0
+                          ? <span className="text-amber-300 font-semibold">{daysLabel(m.all_taken_days)} alle {m.units} weg</span>
+                          : <span className="text-zinc-300">{daysLabel(m.near_days)} nog één vrij</span>,
+                        extra: m.all_taken_days > 0 && m.near_days > 0 ? `en ${daysLabel(m.near_days)} nog één vrij` : undefined,
+                        onClick: () => { changeView('models'); open('models', m.key) },
+                      }))} />
+                      <p className="mt-3 text-[11px] text-zinc-500">
+                        Wat er maar één keer is, staat hier niet: dat is altijd &ldquo;alles weg&rdquo; zodra het geboekt is. Zie daarvoor de bezetting bij Alle cijfers.
+                      </p>
+                    </>
                   )}
                 </Card>
                 <Card title="Gaat vaak stuk" subtitle="Keren dat een item in deze periode defect of beperkt werd gemeld">
@@ -234,28 +239,27 @@ export default function MateriaalStats() {
             {/* Wegdoen? */}
             <Section title="Kan er iets weg?">
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-                <Card title="Lang niet gebruikt" subtitle={`In dienst en minstens ${IDLE_DAYS} dagen niet geboekt`}>
-                  <RankList empty="Alles in dienst werd de voorbije drie maanden gebruikt." rows={idle.map(({ item: i, idle: n, never }) => ({
+                <Card title="Niet gebruikt" subtitle="In dienst en in deze hele periode niet geboekt">
+                  <RankList empty="Alles in dienst werd in deze periode minstens één keer geboekt." rows={unused.map(({ item: i, never }) => ({
                     key: i.id, color: i.color, name: i.name, sub: [i.model, i.kit ? `in ${i.kit.name}` : null].filter(Boolean).join(' · ') || undefined,
-                    value: <span className="text-zinc-300">{daysLabel(n)}</span>,
-                    extra: never ? 'nog nooit geboekt' : `laatst ${fmtDate(i.last_used!)}`,
+                    value: <span className="text-zinc-300">{never ? 'nog nooit geboekt' : `laatst ${fmtDate(i.last_used!)}`}</span>,
                     onClick: () => { changeView('items'); open('items', i.id) },
                   }))} />
                 </Card>
-                <Card title="Meer dan nodig" subtitle="Modellen waarvan er in deze periode nooit zoveel tegelijk weg waren">
+                <Card title="Meer dan nodig" subtitle="Modellen waarvan er in deze periode nooit allemaal tegelijk nodig waren">
                   {noModels ? <Empty>Vul bij de items het veld Model in om dit te zien.</Empty> : (
                     <RankList empty="Van elk model waren ooit alle exemplaren tegelijk nodig." rows={spare.map(m => ({
                       key: m.key, color: m.color, name: m.model,
-                      sub: `${m.units} in dienst · max. ${m.peak} tegelijk`,
-                      value: <span className="text-zinc-300">{m.units - m.peak} over</span>,
+                      sub: `${m.units} in dienst`,
+                      value: <span className="text-zinc-300">{m.peak === 0 ? 'niet geboekt' : `nooit meer dan ${m.peak} tegelijk`}</span>,
                       onClick: () => { changeView('models'); open('models', m.key) },
                     }))} />
                   )}
                 </Card>
-                <Card title="Blijft thuis uit de kit" subtitle="Onderdelen die minstens de helft van de keren niet meegingen met hun kit">
-                  <RankList empty="Kits gaan zo goed als altijd volledig mee." rows={skipped.map(g => ({
+                <Card title="Blijft thuis uit de kit" subtitle="Onderdelen die niet altijd meegingen als hun kit geboekt werd">
+                  <RankList empty="Elke kit ging telkens volledig mee." rows={skipped.map(g => ({
                     key: `${g.kit_id}:${g.item_id}`, name: g.item, sub: `uit ${g.kit}`,
-                    value: <span className="text-zinc-300">{g.left_out} van {g.kit_bookings}×</span>,
+                    value: <span className="text-zinc-300">{g.left_out} van {g.kit_bookings} keer thuis</span>,
                     onClick: () => { changeView('kits'); open('kits', g.kit_id) },
                   }))} />
                 </Card>

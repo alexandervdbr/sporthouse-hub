@@ -4,7 +4,11 @@
 -- Bijkopen?
 --   models.near_days      dagen met nog maar één exemplaar vrij (modellen
 --                         met minstens twee in dienst)
---   totals.short_days     som van de dagen "alles weg" over alle modellen
+--   totals.short_days     dagen waarop minstens één model (met minstens twee
+--                         in dienst) helemaal weg was; een stuk dat er maar
+--                         één keer is, is altijd "alles weg" zodra het geboekt is
+--   first_booking         eerste boeking ooit: een vorige periode van daarvoor
+--                         zegt niets
 --   previous              dezelfde totalen voor de even lange periode ervoor
 --                         (alleen met een begindatum)
 -- Wegdoen?
@@ -81,8 +85,8 @@ as $$
     'item_days',    (select count(*) from item_days),
     'booking_days', (select count(distinct (booking_id, day)) from line_days),
     'people',       (select count(distinct person) from lines),
-    'short_days',   (select count(*) from model_day md join model_units mu on mu.key = md.key
-                      where mu.units > 0 and md.n >= mu.units)
+    'short_days',   (select count(distinct md.day) from model_day md join model_units mu on mu.key = md.key
+                      where mu.units >= 2 and md.n >= mu.units)
   )
 $$;
 
@@ -327,12 +331,14 @@ begin
     'start',  v_start,
     'end',    v_end,
     'days',   v_end - v_start + 1,
+    'first_booking', (select min(start_date) from public.gear_bookings where cancelled_at is null),
     'totals', jsonb_build_object(
       'bookings',     (select count(distinct booking_id) from lines),
       'item_days',    (select count(*) from item_days),
       'booking_days', (select count(distinct (booking_id, day)) from line_days),
       'people',       (select count(distinct person) from lines),
-      'short_days',   (select coalesce(sum(all_taken_days), 0) from model_rows where units > 0)
+      'short_days',   (select count(distinct md.day) from model_day md join model_units mu on mu.key = md.key
+                        where mu.units >= 2 and md.n >= mu.units)
     ),
     'previous', case when p_start is not null and not v_detail
                      then public.gear_stats_totals(v_start - (v_end - v_start + 1), v_start - 1, p_category_id) end,
