@@ -240,8 +240,9 @@ export default function MateriaalPlanner({ userId, access, initialView, initialD
             </Button>
           )}
           <Button variant={tab === 'mijn' ? 'primary' : 'secondary'} aria-pressed={tab === 'mijn'}
+            aria-label="Mijn boekingen" title="Mijn boekingen"
             onClick={() => setTab(t => (t === 'mijn' ? 'planner' : 'mijn'))}>
-            <ListChecks size={14} /> Mijn boekingen
+            <ListChecks size={14} /> <span className="hidden 2xl:inline">Mijn boekingen</span>
           </Button>
           {access.stats && (
             <Link href="/materiaal/statistieken" className={buttonCls('secondary')} aria-label="Statistieken" title="Statistieken">
