@@ -1,8 +1,9 @@
-import { addDays } from './dates'
+import { addDays, diffDays } from './dates'
 
 // Statistieken van de materiaalplanner (/materiaal/statistieken). De
-// database telt (gear_stats, 0104); hier alleen wat de pagina erbovenop
-// doet: periodes kiezen, bezetting, sorteren, de investeringstips en CSV.
+// database telt (gear_stats, 0104–0107); hier alleen wat de pagina erbovenop
+// doet: periodes kiezen, bezetting, sorteren, de lijsten per vraag
+// (bijkopen, wegdoen, …) en CSV.
 
 export interface StatsItem {
   id: string
@@ -17,6 +18,12 @@ export interface StatsItem {
   bookings: number
   /** Dagen waarop het item via een kit geboekt was. */
   kit_days: number
+  /** Laatste geboekte dag tot het einde van de periode (ook van ervoor); null = nooit. */
+  last_used: string | null
+  /** Sinds wanneer het item in de catalogus staat. */
+  since: string
+  /** Keren dat het in de periode defect of beperkt werd gemeld (vanuit ok). */
+  breaks: number
 }
 
 export interface StatsKit {
@@ -42,9 +49,13 @@ export interface StatsModel {
   days: number
   /** Dagen waarop elk item van het model geboekt was. */
   all_taken_days: number
+  /** Dagen met nog maar één exemplaar vrij (alleen bij minstens twee in dienst). */
+  near_days: number
   /** Meeste items van dit model tegelijk geboekt. */
   peak: number
   bookings: number
+  /** Defect- of beperktmeldingen van items van dit model in de periode. */
+  breaks: number
 }
 
 export interface StatsPerson {
@@ -57,16 +68,70 @@ export interface StatsPerson {
   item_days: number
 }
 
+export interface StatsTotals {
+  bookings: number
+  /** Elke boeking telt één keer per dag (0105). */
+  booking_days: number
+  /** Elk item apart per dag. */
+  item_days: number
+  people: number
+  /** Som van de dagen "alles weg" over alle modellen (0107). */
+  short_days: number
+}
+
+/** Twee dingen (kit, of model / los item) die vaak samen geboekt worden. */
+export interface StatsPair {
+  a: string
+  a_kind: 'kit' | 'item'
+  a_bookings: number
+  b: string
+  b_kind: 'kit' | 'item'
+  b_bookings: number
+  together: number
+}
+
+/** Een kitonderdeel dat bij het boeken van de kit soms thuisblijft. */
+export interface StatsKitGap {
+  kit_id: string
+  kit: string
+  item_id: string
+  item: string
+  kit_bookings: number
+  left_out: number
+}
+
+/** Boekingen die in de periode beginnen; geannuleerde apart. */
+export interface StatsBehaviour {
+  bookings: number
+  /** Mediaan van het aantal dagen tussen ingeven en de begindatum (achteraf = 0). */
+  lead_median: number | null
+  /** Op de dag zelf of de dag ervoor ingegeven. */
+  last_minute: number
+  /** Ingegeven na de begindatum. */
+  after_the_fact: number
+  /** Minstens een week op voorhand. */
+  ahead: number
+  avg_length: number | null
+  cancelled: number
+  /** Geannuleerd op de dag ervoor of later. */
+  cancelled_late: number
+}
+
 export interface GearStats {
   start: string
   end: string
   days: number
-  /** booking_days: elke boeking telt één keer per dag (0105); item_days: elk item apart. */
-  totals: { bookings: number; booking_days: number; item_days: number; people: number }
+  totals: StatsTotals
+  /** Dezelfde totalen voor de even lange periode ervoor; null bij "Alles" en in het zijpaneel. */
+  previous: (StatsTotals & { start: string; end: string }) | null
   items: StatsItem[]
   kits: StatsKit[]
   models: StatsModel[]
   people: StatsPerson[]
+  pairs: StatsPair[]
+  kit_gaps: StatsKitGap[]
+  behaviour: StatsBehaviour | null
+  clients: { id: string; name: string; bookings: number; booking_days: number }[]
   months: { month: string; item_days: number; bookings: number; booking_days: number }[]
   weekdays: { dow: number; item_days: number; booking_days: number }[]
 }
@@ -181,25 +246,68 @@ export function sortRows(rows: StatsRow[], key: SortKey, dir: 'asc' | 'desc'): S
   })
 }
 
-// ─── Investeringstips ────────────────────────────────────────────────────────
+// ─── Vergelijking met de vorige periode ──────────────────────────────────────
 
-/** Modellen die op minstens één dag helemaal weg waren, meest eerst. */
-export function shortages(models: StatsModel[], limit = 5): StatsModel[] {
-  return models
-    .filter(m => m.units > 0 && m.all_taken_days > 0)
-    .sort((a, b) => b.all_taken_days - a.all_taken_days || b.days - a.days || a.model.localeCompare(b.model, 'nl'))
-    .slice(0, limit)
+/** Verschil met de vorige periode; null als er niets te vergelijken valt. */
+export function trend(current: number, previous: number | null | undefined): { delta: number; pct: number | null } | null {
+  if (previous === null || previous === undefined) return null
+  return { delta: current - previous, pct: previous === 0 ? null : (current - previous) / previous }
 }
 
-/**
- * Items in dienst die (bijna) niet gebruikt werden: hooguit `threshold` van
- * de periode bezet. Minst gebruikt eerst. Defecte items tellen niet: die kon
- * niemand boeken.
- */
-export function rarelyUsed(items: StatsItem[], periodDays: number, threshold = 0.05): StatsItem[] {
+// ─── Bijkopen? ───────────────────────────────────────────────────────────────
+
+/** Modellen die helemaal weg waren of op hun laatste exemplaar zaten: meest "alles weg" eerst. */
+export function buyCandidates(models: StatsModel[]): StatsModel[] {
+  return models
+    .filter(m => m.units > 0 && (m.all_taken_days > 0 || m.near_days > 0))
+    .sort((a, b) => b.all_taken_days - a.all_taken_days || b.near_days - a.near_days || a.model.localeCompare(b.model, 'nl'))
+}
+
+/** Items die in de periode defect of beperkt gemeld werden, vaakst eerst. */
+export function fragileItems(items: StatsItem[]): StatsItem[] {
   return items
-    .filter(i => i.status !== 'uit_dienst' && i.status !== 'defect' && occupancy(i.days, periodDays) <= threshold)
-    .sort((a, b) => a.days - b.days || a.bookings - b.bookings || a.name.localeCompare(b.name, 'nl'))
+    .filter(i => i.breaks > 0)
+    .sort((a, b) => b.breaks - a.breaks || a.name.localeCompare(b.name, 'nl'))
+}
+
+// ─── Wegdoen? ────────────────────────────────────────────────────────────────
+
+/** Vanaf zoveel dagen zonder boeking staat een item bij "Lang niet gebruikt". */
+export const IDLE_DAYS = 90
+
+export interface IdleItem { item: StatsItem; idle: number; never: boolean }
+
+/**
+ * Items in dienst die minstens `minDays` niet geboekt werden, tot het einde
+ * van de periode. Wat nog maar net in de catalogus staat, telt vanaf dan.
+ * Defect telt niet: dat kon niemand boeken.
+ */
+export function idleItems(items: StatsItem[], end: string, minDays = IDLE_DAYS): IdleItem[] {
+  return items
+    .filter(i => i.status !== 'uit_dienst' && i.status !== 'defect')
+    .map(i => ({ item: i, idle: diffDays(i.last_used ?? i.since, end), never: i.last_used === null }))
+    .filter(x => x.idle >= minDays)
+    .sort((a, b) => b.idle - a.idle || a.item.name.localeCompare(b.item.name, 'nl'))
+}
+
+/** Modellen met meer exemplaren dan er ooit tegelijk nodig waren: meeste overschot eerst. */
+export function spareModels(models: StatsModel[]): StatsModel[] {
+  return models
+    .filter(m => m.units >= 2 && m.peak < m.units)
+    .sort((a, b) => (b.units - b.peak) - (a.units - a.peak) || a.model.localeCompare(b.model, 'nl'))
+}
+
+/** Kitonderdelen die minstens de helft van de keren thuisbleven, bij minstens drie kitboekingen. */
+export function skippedKitParts(gaps: StatsKitGap[], minBookings = 3): StatsKitGap[] {
+  return gaps.filter(g => g.kit_bookings >= minBookings && g.left_out / g.kit_bookings >= 0.5)
+}
+
+// ─── Samen geboekt ───────────────────────────────────────────────────────────
+
+/** Hoe vaak het minst geboekte van de twee samen met het andere ging, 0–1. */
+export function pairShare(p: StatsPair): number {
+  const base = Math.min(p.a_bookings, p.b_bookings)
+  return base > 0 ? Math.min(1, p.together / base) : 0
 }
 
 // ─── Labels ──────────────────────────────────────────────────────────────────
