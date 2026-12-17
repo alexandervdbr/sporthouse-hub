@@ -23,6 +23,10 @@ const VIEWS: { value: StatsView; label: string }[] = [
 
 type Selection = { view: StatsView; row: StatsRow } | null
 
+/** De tabel toont eerst zoveel rijen; "Toon meer" laadt er telkens zoveel bij. */
+const FIRST_ROWS = 10
+const MORE_ROWS = 25
+
 function query(params: Record<string, string | null | undefined>) {
   const q = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) if (v) q.set(k, v)
@@ -77,6 +81,12 @@ export default function MateriaalStats() {
       })
     return () => ctrl.abort()
   }, [requestKey])
+
+  // Hoeveel rijen open staan, voor deze weergave, zoekopdracht en periode;
+  // verandert een van die drie, dan begint het weer bij FIRST_ROWS.
+  const listKey = `${view}|${search}|${requestKey}`
+  const [shownRows, setShownRows] = useState({ key: '', count: FIRST_ROWS })
+  const visibleCount = shownRows.key === listKey ? shownRows.count : FIRST_ROWS
 
   const rows = useMemo(() => {
     if (!data) return []
@@ -237,7 +247,7 @@ export default function MateriaalStats() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map(r => {
+                      {rows.slice(0, visibleCount).map(r => {
                         const occ = occupancy(r.days, data.days)
                         const active = selected?.view === view && selected.row.id === r.id
                         return (
@@ -270,6 +280,30 @@ export default function MateriaalStats() {
                       })}
                     </tbody>
                   </table>
+                </div>
+              )}
+              {(rows.length > visibleCount || visibleCount > FIRST_ROWS) && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 border-t border-zinc-800 text-xs">
+                  <span className="text-zinc-500 mr-auto">{Math.min(visibleCount, rows.length)} van {rows.length}</span>
+                  {rows.length > visibleCount ? (
+                    <>
+                      <button onClick={() => setShownRows({ key: listKey, count: visibleCount + MORE_ROWS })}
+                        className="font-medium text-zinc-300 hover:text-white">
+                        Toon {Math.min(MORE_ROWS, rows.length - visibleCount)} meer
+                      </button>
+                      {rows.length - visibleCount > MORE_ROWS && (
+                        <button onClick={() => setShownRows({ key: listKey, count: rows.length })}
+                          className="font-medium text-zinc-400 hover:text-zinc-200">
+                          Toon alle {rows.length}
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <button onClick={() => setShownRows({ key: listKey, count: FIRST_ROWS })}
+                      className="font-medium text-zinc-400 hover:text-zinc-200">
+                      Minder tonen
+                    </button>
+                  )}
                 </div>
               )}
               {view === 'items' && (
