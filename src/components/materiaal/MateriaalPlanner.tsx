@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
-import { Camera, ChevronLeft, ChevronRight, ListChecks, Loader2, Plus, Search, Settings, X } from 'lucide-react'
+import { BarChart3, Camera, ChevronLeft, ChevronRight, ListChecks, Loader2, Plus, Search, Settings, X } from 'lucide-react'
 import AddGearDialog from '@/components/materiaal/AddGearDialog'
 import BookingForm, { type SavedMerge } from '@/components/materiaal/BookingForm'
 import MijnBoekingen from '@/components/materiaal/MijnBoekingen'
@@ -242,6 +242,11 @@ export default function MateriaalPlanner({ userId, access, initialView, initialD
             onClick={() => setTab(t => (t === 'mijn' ? 'planner' : 'mijn'))}>
             <ListChecks size={14} /> <span className="sm:hidden">Mijn</span><span className="hidden sm:inline">Mijn boekingen</span>
           </Button>
+          {access.stats && (
+            <Link href="/materiaal/statistieken" className={buttonCls('secondary')} aria-label="Statistieken" title="Statistieken">
+              <BarChart3 size={14} /> <span className="hidden sm:inline">Statistieken</span>
+            </Link>
+          )}
           {access.manageCatalog && (
             <Link href="/materiaal/beheer" className={buttonCls('secondary')}>
               <Settings size={14} /> Beheer

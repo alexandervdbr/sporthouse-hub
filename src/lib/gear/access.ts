@@ -18,9 +18,11 @@ export interface GearAccess {
   manageCatalog: boolean
   /** De volgorde van de categorieën slepen: alleen platformbeheerders (admin), niet het niveau Beheren. */
   reorderCategories: boolean
+  /** Statistieken (/materiaal/statistieken): niveau Beheren. */
+  stats: boolean
 }
 
-const NONE: GearAccess = { view: false, book: false, manageCatalog: false, reorderCategories: false }
+const NONE: GearAccess = { view: false, book: false, manageCatalog: false, reorderCategories: false, stats: false }
 
 export function gearAccess(user: User): GearAccess {
   if (!user) return NONE
@@ -30,5 +32,6 @@ export function gearAccess(user: User): GearAccess {
     book:           hasOpenSection(user, 'materiaal_reserveren'),
     manageCatalog:  hasOpenSection(user, 'materiaal_toevoegen'),
     reorderCategories: isAdminUser(user),
+    stats:          hasOpenSection(user, 'stats_materiaal'),
   }
 }
