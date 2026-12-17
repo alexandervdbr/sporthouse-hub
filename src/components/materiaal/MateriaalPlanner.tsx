@@ -228,7 +228,7 @@ export default function MateriaalPlanner({ userId, access, initialView, initialD
             <div className="relative hidden lg:block">
               <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Zoek materiaal of houder…" aria-label="Zoek materiaal"
-                className={`${inputCls} !w-44 2xl:!w-60 pl-9 pr-9`} />
+                className={`${inputCls} !w-40 2xl:!w-60 pl-9 pr-9`} />
               {search && (
                 <span className="absolute right-0.5 top-1/2 -translate-y-1/2"><IconButton label="Zoekopdracht wissen" onClick={() => setSearch('')}><X size={12} /></IconButton></span>
               )}
@@ -239,9 +239,9 @@ export default function MateriaalPlanner({ userId, access, initialView, initialD
               <Plus size={14} /> Boeken
             </Button>
           )}
-          <Button variant={tab === 'mijn' ? 'primary' : 'secondary'} aria-pressed={tab === 'mijn'} title="Mijn boekingen"
+          <Button variant={tab === 'mijn' ? 'primary' : 'secondary'} aria-pressed={tab === 'mijn'}
             onClick={() => setTab(t => (t === 'mijn' ? 'planner' : 'mijn'))}>
-            <ListChecks size={14} /> <span className="2xl:hidden">Mijn</span><span className="hidden 2xl:inline">Mijn boekingen</span>
+            <ListChecks size={14} /> Mijn boekingen
           </Button>
           {access.stats && (
             <Link href="/materiaal/statistieken" className={buttonCls('secondary')} aria-label="Statistieken" title="Statistieken">
