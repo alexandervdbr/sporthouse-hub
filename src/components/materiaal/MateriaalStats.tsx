@@ -29,6 +29,9 @@ type Selection = { view: StatsView; row: StatsRow } | null
 const FIRST_ROWS = 10
 const MORE_ROWS = 25
 
+/** Uitgeklapte lijsten scrollen binnen hun kader, zodat de pagina niet meeschuift. */
+const SCROLL_BOX = 'max-h-72 overflow-y-auto overscroll-contain pr-1'
+
 function query(params: Record<string, string | null | undefined>) {
   const q = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) if (v) q.set(k, v)
@@ -90,6 +93,7 @@ export default function MateriaalStats() {
   const listKey = `${view}|${search}|${requestKey}`
   const [shownRows, setShownRows] = useState({ key: '', count: FIRST_ROWS })
   const visibleCount = shownRows.key === listKey ? shownRows.count : FIRST_ROWS
+  const expanded = visibleCount > FIRST_ROWS
 
   const rows = useMemo(() => {
     if (!data) return []
@@ -338,7 +342,7 @@ export default function MateriaalStats() {
               ) : (
                 <>
                 {/* Telefoon: elke rij als blok, de cijfers op een eigen regel. */}
-                <ul className="sm:hidden">
+                <ul className={`sm:hidden ${expanded ? 'max-h-[28rem] overflow-y-auto overscroll-contain' : ''}`}>
                   {rows.slice(0, visibleCount).map(r => {
                     const occ = occupancy(r.days, data.days)
                     return (
@@ -366,9 +370,9 @@ export default function MateriaalStats() {
                     )
                   })}
                 </ul>
-                <div className="hidden sm:block overflow-x-auto">
+                <div className={`hidden sm:block overflow-x-auto ${expanded ? 'max-h-[32rem] overflow-y-auto overscroll-contain' : ''}`}>
                   <table className="w-full text-sm">
-                    <thead>
+                    <thead className="sticky top-0 z-10 bg-zinc-950">
                       <tr className="text-[11px] uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
                         <SortHead label="Naam" k="name" sort={sort} onSort={toggleSort} align="left" />
                         <SortHead label="Dagen" k="days" sort={sort} onSort={toggleSort} />
@@ -540,7 +544,7 @@ function RankList({ rows, empty, limit = 5 }: { rows: RankRow[]; empty: string; 
   const shown = all ? rows : rows.slice(0, limit)
   return (
     <>
-      <ul className="space-y-2.5">
+      <ul className={`space-y-2.5 ${all ? SCROLL_BOX : ''}`}>
         {shown.map(r => {
           const body = (
             <>
@@ -590,7 +594,7 @@ function PeopleList({ people }: { people: GearStats['people'] }) {
   const shown = all ? people : people.slice(0, 8)
   return (
     <>
-      <ul className="space-y-2">
+      <ul className={`space-y-2 ${all ? SCROLL_BOX : ''}`}>
         {shown.map(p => (
           <li key={`${p.is_client}:${p.name}`} className="min-w-0">
             <div className="flex items-baseline justify-between gap-2 text-xs">
