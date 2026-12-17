@@ -40,6 +40,7 @@ async function loadStats(params: Record<string, string | null | undefined>, sign
 }
 
 const fmtDate = (iso: string) => iso.split('-').reverse().join('/')
+const daysLabel = (n: number) => `${n} ${n === 1 ? 'dag' : 'dagen'}`
 
 export default function MateriaalStats() {
   const today = useMemo(() => todayInBrussels(), [])
@@ -96,6 +97,11 @@ export default function MateriaalStats() {
     return sortRows(filtered, sort.key, sort.dir)
   }, [data, view, search, sort])
 
+  function choosePreset(v: RangePreset) {
+    if (v === 'custom') setCustom({ start: range.start ?? data?.start ?? today, end: range.end })
+    setPreset(v)
+  }
+
   function changeView(v: StatsView) {
     setView(v)
     if (sort.key === 'all_taken_days' && v !== 'models') setSort({ key: 'days', dir: 'desc' })
@@ -136,11 +142,12 @@ export default function MateriaalStats() {
 
         {/* Periode en categorie */}
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <div className="w-full md:w-auto md:min-w-[34rem] overflow-x-auto">
-            <Segmented label="Periode" value={preset} options={RANGE_PRESETS} onChange={v => {
-              if (v === 'custom') setCustom({ start: range.start ?? data?.start ?? today, end: range.end })
-              setPreset(v)
-            }} />
+          {/* Telefoon: een keuzelijst; zes knoppen naast elkaar passen er niet. */}
+          <Select aria-label="Periode" value={preset} onChange={e => choosePreset(e.target.value as RangePreset)} wrapperClassName="w-full sm:hidden">
+            {RANGE_PRESETS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </Select>
+          <div className="hidden sm:block w-full md:w-auto md:min-w-[34rem]">
+            <Segmented label="Periode" value={preset} options={RANGE_PRESETS} onChange={choosePreset} />
           </div>
           <Select aria-label="Categorie" value={category} onChange={e => setCategory(e.target.value)}
             wrapperClassName="w-full sm:w-56" highlighted={!!category}>
@@ -229,13 +236,51 @@ export default function MateriaalStats() {
                     <span className="absolute right-0.5 top-1/2 -translate-y-1/2"><IconButton label="Zoekopdracht wissen" onClick={() => setSearch('')}><X size={12} /></IconButton></span>
                   )}
                 </div>
+                {/* Telefoon: geen kolomkoppen om op te klikken, dus sorteren hier. */}
+                <Select aria-label="Sorteren" value={sort.key} wrapperClassName="w-full sm:hidden"
+                  onChange={e => { const key = e.target.value as SortKey; setSort({ key, dir: key === 'name' ? 'asc' : 'desc' }) }}>
+                  <option value="days">Meeste dagen</option>
+                  <option value="bookings">Meeste boekingen</option>
+                  {view === 'models' && <option value="all_taken_days">Vaakst alles weg</option>}
+                  <option value="name">Naam</option>
+                </Select>
               </div>
               {view === 'models' && data.models.length === 0 ? (
                 <div className="p-6"><Empty>Nog geen items met een model. Vul het veld Model in bij de items in Beheer om ze per model te groeperen.</Empty></div>
               ) : rows.length === 0 ? (
                 <div className="p-6"><Empty>Niets gevonden.</Empty></div>
               ) : (
-                <div className="overflow-x-auto">
+                <>
+                {/* Telefoon: elke rij als blok, de cijfers op een eigen regel. */}
+                <ul className="sm:hidden">
+                  {rows.slice(0, visibleCount).map(r => {
+                    const occ = occupancy(r.days, data.days)
+                    return (
+                      <li key={r.id} className={`border-b border-zinc-800/60 last:border-0 ${r.muted ? 'opacity-50' : ''}`}>
+                        <button onClick={() => setSelected({ view, row: r })} className="w-full text-left px-4 py-3 active:bg-zinc-900">
+                          <span className="flex items-start gap-2">
+                            <span className="mt-1.5 w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: r.color }} />
+                            <span className="flex-1 min-w-0">
+                              <span className="block text-sm text-zinc-200 break-words">{r.name}</span>
+                              {r.sub && <span className="block text-[11px] text-zinc-500 truncate">{r.sub}</span>}
+                            </span>
+                            <span className="text-sm font-semibold text-zinc-100 tabular-nums whitespace-nowrap">{daysLabel(r.days)}</span>
+                          </span>
+                          <span className="mt-2 ml-3.5 flex items-center gap-3">
+                            <span className="flex-1 h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                              <span className="block h-full rounded-full" style={{ width: `${occ * 100}%`, backgroundColor: ACCENT }} />
+                            </span>
+                            <span className="text-[11px] text-zinc-500 tabular-nums whitespace-nowrap">
+                              {formatPercent(occ)} · {r.bookings} {r.bookings === 1 ? 'boeking' : 'boekingen'}
+                              {view === 'models' && !!r.all_taken_days && <span className="text-amber-300"> · {r.all_taken_days} alles weg</span>}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <div className="hidden sm:block overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="text-[11px] uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
@@ -281,6 +326,7 @@ export default function MateriaalStats() {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
               {(rows.length > visibleCount || visibleCount > FIRST_ROWS) && (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 border-t border-zinc-800 text-xs">
