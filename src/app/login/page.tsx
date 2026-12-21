@@ -34,6 +34,13 @@ function CodeLogin({ next }: { next: string | null }) {
       setError('Te veel aanvragen. Wacht een paar minuten en probeer opnieuw.')
       return
     }
+    // Een storing (5xx: de mailroute is onbereikbaar) mag je wel zeggen: die
+    // krijgt elk adres, dus ze verraadt niets. Anders wacht iemand op een
+    // mail die nooit komt.
+    if (err?.status && err.status >= 500) {
+      setError('Er liep iets mis bij het versturen van de code. Probeer het later opnieuw.')
+      return
+    }
     setCode(''); setStep('code')
   }
 
