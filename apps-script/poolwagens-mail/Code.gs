@@ -2,9 +2,14 @@
  * Sporthouse Hub — mail-worker voor Poolwagens (Google Apps Script).
  *
  * De hub (src/lib/poolwagens/mail.ts) stuurt hier een POST met
- *   { secret, to: [...], subject, text, html }
+ *   { secret, to: [...], subject, text, html, name?, no_reply? }
  * en dit script verstuurt de mail met MailApp, als het account waaronder de
- * webapp gedeployed is. Het antwoord is altijd JSON: { ok: true } of
+ * webapp gedeployed is. Behalve de poolwagenmails gaan ook de inlogcodes en
+ * uitnodigingen van de hub hierlangs (src/lib/login-code.ts).
+ *
+ * name: de afzendernaam, alleen uit SENDER_NAMES (anders de standaard).
+ * no_reply: versturen vanaf no-reply@<domein>, zodat antwoorden niet in de
+ * inbox van het account belanden. Werkt alleen met een Workspace-account. Het antwoord is altijd JSON: { ok: true } of
  * { ok: false, error: "..." }.
  *
  * Instellen (eenmalig):
@@ -18,6 +23,7 @@
  */
 
 var SENDER_NAME = 'Sporthouse Poolwagens';
+var SENDER_NAMES = ['Sporthouse Poolwagens', 'Sporthouse Hub'];
 var MAX_RECIPIENTS = 20;
 var MIN_SECRET_LENGTH = 32;
 
@@ -33,12 +39,14 @@ function doPost(e) {
     if (to.length === 0) return reply_({ ok: false, error: 'Geen geldige ontvangers.' });
     if (to.length > MAX_RECIPIENTS) return reply_({ ok: false, error: 'Te veel ontvangers.' });
 
+    var name = SENDER_NAMES.indexOf(clean_(body.name)) >= 0 ? clean_(body.name) : SENDER_NAME;
     MailApp.sendEmail({
       to: to.join(','),
       subject: clean_(body.subject).slice(0, 250) || 'Poolwagens',
       body: String(body.text || ''),
       htmlBody: String(body.html || ''),
-      name: SENDER_NAME,
+      name: name,
+      noReply: body.no_reply === true,
     });
     return reply_({ ok: true });
   } catch (err) {

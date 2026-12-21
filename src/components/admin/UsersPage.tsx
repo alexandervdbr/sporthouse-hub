@@ -341,6 +341,17 @@ function ChosenClientsField({ clients, value, onChange }: { clients: ClientOptio
   )
 }
 
+// Wat er met de uitnodigingsmail gebeurde, in mensentaal.
+type MailResult = { status: 'verstuurd' | 'mislukt' | 'niet_geconfigureerd' | 'geen_ontvangers'; error: string | null }
+function mailResultText(mail: MailResult): string {
+  switch (mail.status) {
+    case 'verstuurd':           return 'Uitnodigingsmail verstuurd.'
+    case 'niet_geconfigureerd': return 'Uitnodigingsmail niet verstuurd: de mail-worker is niet ingesteld.'
+    case 'geen_ontvangers':     return 'Uitnodigingsmail niet verstuurd: geen geldig e-mailadres.'
+    default:                    return `Uitnodigingsmail niet verstuurd: ${mail.error ?? 'onbekende fout'}`
+  }
+}
+
 // ─── Invite Modal ─────────────────────────────────────────────────────────────
 
 function InviteModal({ clients, roles, onClose, onInvited }: { clients: ClientOption[]; roles: RoleRow[]; onClose: () => void; onInvited: () => void }) {
@@ -359,6 +370,8 @@ function InviteModal({ clients, roles, onClose, onInvited }: { clients: ClientOp
   const [saving,          setSaving]          = useState(false)
   const [error,           setError]           = useState('')
   const [success,         setSuccess]         = useState(false)
+  const [sendInvite,      setSendInvite]      = useState(true)
+  const [mailResult,      setMailResult]      = useState<MailResult | null>(null)
 
   const chosenRole = roles.find(r => r.id === accessRole)
 
@@ -377,11 +390,15 @@ function InviteModal({ clients, roles, onClose, onInvited }: { clients: ClientOp
         clients: chosenRole?.client_scope === 'chosen' || restrictClients ? clientIds : [],
         planning_column: planningColumn || null,
         expires_at: endDate || null,
+        send_invite: sendInvite,
       }),
     })
     if (!r.ok) { setError(await r.text()); setSaving(false); return }
+    const { mail } = await r.json() as { mail: MailResult | null }
+    setMailResult(mail)
     setSuccess(true); setSaving(false); onInvited()
-    setTimeout(onClose, 1500)
+    // Een mislukte mail blijft staan tot je zelf sluit, anders mis je ze.
+    if (!mail || mail.status === 'verstuurd') setTimeout(onClose, 2000)
   }
 
   useEffect(() => {
@@ -404,7 +421,12 @@ function InviteModal({ clients, roles, onClose, onInvited }: { clients: ClientOp
               <Check size={16} className="text-green-400" />
             </div>
             <p className="text-sm font-medium text-zinc-200">Toegang verleend!</p>
-            <p className="text-xs text-zinc-500 mt-1">{email} kan nu inloggen met Google.</p>
+            <p className="text-xs text-zinc-500 mt-1">{email} kan nu inloggen.</p>
+            {mailResult && (
+              <p className={`text-xs mt-2 ${mailResult.status === 'verstuurd' ? 'text-zinc-400' : 'text-amber-400'}`}>
+                {mailResultText(mailResult)}
+              </p>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1">
@@ -502,6 +524,12 @@ function InviteModal({ clients, roles, onClose, onInvited }: { clients: ClientOp
               </div>
               )}
               </>)}
+              <div>
+                <Checkbox checked={sendInvite} onChange={setSendInvite} label="Stuur een uitnodigingsmail" />
+                <p className="text-[10px] text-zinc-600 mt-1.5 ml-6.5">
+                  Met de link naar de hub en hoe je inlogt. Staat inloggen met code aan voor de rol, dan staat ook die uitleg erin.
+                </p>
+              </div>
               {error && (
                 <div className="flex items-start gap-2 px-3 py-2.5 bg-red-950/40 border border-red-900/40 rounded-lg">
                   <AlertCircle size={13} className="text-red-400 mt-0.5 flex-shrink-0" />
@@ -617,6 +645,8 @@ function PermissionsPanel({
   const [saved,         setSaved]         = useState(false)
   const [error,         setError]         = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [resending,     setResending]     = useState(false)
+  const [resendResult,  setResendResult]  = useState<string | null>(null)
 
   const [allCredentials, setAllCredentials] = useState<CredentialOption[]>([])
   const [credIds,        setCredIds]        = useState<string[]>(user.permissions?.credentials ?? [])
@@ -677,6 +707,15 @@ function PermissionsPanel({
     setSaved(true); setSaving(false)
     onSaved()
     setTimeout(() => setSaved(false), 2000)
+  }
+
+  async function handleResendInvite() {
+    setResending(true); setResendResult(null)
+    const r = await fetch(`/api/admin/users/${user.id}/invite`, { method: 'POST' })
+    setResending(false)
+    if (!r.ok) { setResendResult(await r.text()); return }
+    const { mail } = await r.json() as { mail: MailResult }
+    setResendResult(mailResultText(mail))
   }
 
   async function handleDelete() {
@@ -909,6 +948,13 @@ function PermissionsPanel({
           {saving ? <Loader2 size={13} className="animate-spin" /> : saved ? <Check size={13} /> : null}
           {saved ? 'Opgeslagen' : saving ? 'Opslaan…' : 'Wijzigingen opslaan'}
         </button>
+
+        <button onClick={handleResendInvite} disabled={resending}
+          className="w-full flex items-center justify-center gap-1.5 py-2 text-xs text-zinc-400 hover:text-zinc-200 transition-colors disabled:opacity-50">
+          {resending && <Loader2 size={11} className="animate-spin" />}
+          Uitnodigingsmail opnieuw sturen
+        </button>
+        {resendResult && <p className="text-[11px] text-center text-zinc-500">{resendResult}</p>}
 
         {!confirmDelete ? (
           <button onClick={() => setConfirmDelete(true)}

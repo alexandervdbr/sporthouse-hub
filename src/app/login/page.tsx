@@ -5,6 +5,112 @@ import { createClient } from '@/lib/supabase/client'
 import { useSearchParams } from 'next/navigation'
 import { Suspense } from 'react'
 import Link from 'next/link'
+import { safeNext } from '@/lib/safe-next'
+
+// Inloggen met een code per mail, voor stagiairs zonder Google-account. Wie
+// een code krijgt, beslist de server (src/lib/login-code.ts); dit formulier
+// toont daarom altijd dezelfde melding, of het adres nu toegang heeft of niet.
+function CodeLogin({ next }: { next: string | null }) {
+  const [open,    setOpen]    = useState(false)
+  const [step,    setStep]    = useState<'email' | 'code'>('email')
+  const [email,   setEmail]   = useState('')
+  const [code,    setCode]    = useState('')
+  const [busy,    setBusy]    = useState(false)
+  const [error,   setError]   = useState<string | null>(null)
+
+  async function requestCode(e?: React.FormEvent) {
+    e?.preventDefault()
+    const address = email.trim().toLowerCase()
+    if (!address.includes('@')) { setError('Vul je e-mailadres in.'); return }
+    setBusy(true); setError(null)
+    const { error: err } = await createClient().auth.signInWithOtp({
+      email: address,
+      options: { shouldCreateUser: false },
+    })
+    setBusy(false)
+    // Alleen "te veel aanvragen" tonen. Elke andere fout (vooral: dit adres
+    // heeft geen account) zou verraden welke adressen er wel bestaan.
+    if (err?.status === 429) {
+      setError('Te veel aanvragen. Wacht een paar minuten en probeer opnieuw.')
+      return
+    }
+    setCode(''); setStep('code')
+  }
+
+  async function verify(e: React.FormEvent) {
+    e.preventDefault()
+    const token = code.replace(/\D/g, '')
+    if (token.length < 6) { setError('Vul de code uit de mail in.'); return }
+    setBusy(true); setError(null)
+    const { error: err } = await createClient().auth.verifyOtp({
+      email: email.trim().toLowerCase(),
+      token,
+      type: 'email',
+    })
+    if (err) {
+      setBusy(false)
+      setError(err.status === 429
+        ? 'Te veel pogingen. Wacht een paar minuten en vraag een nieuwe code aan.'
+        : 'Deze code klopt niet of is verlopen.')
+      return
+    }
+    // Volledig herladen, zodat de middleware de nieuwe sessie meteen ziet.
+    window.location.assign(safeNext(next) ?? '/dashboard')
+  }
+
+  const input = 'w-full px-3 py-2.5 bg-zinc-900 border border-zinc-800 rounded-lg text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600 transition-colors'
+  const primary = 'w-full py-2.5 px-4 bg-zinc-800 text-white text-sm font-semibold rounded-lg hover:bg-zinc-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)}
+        className="w-full text-center text-xs text-zinc-400 hover:text-white transition-colors">
+        Stagiair zonder Google-account? <span className="underline underline-offset-2">Log in met een code</span>
+      </button>
+    )
+  }
+
+  return (
+    <div className="pt-4 border-t border-zinc-800 space-y-3">
+      {step === 'email' ? (
+        <form onSubmit={requestCode} className="space-y-3">
+          <label className="block">
+            <span className="block text-xs text-zinc-400 mb-1.5">Je e-mailadres</span>
+            <input type="email" autoFocus autoComplete="email" inputMode="email" value={email}
+              onChange={e => setEmail(e.target.value)} placeholder="naam@school.be" className={input} />
+          </label>
+          <button type="submit" disabled={busy} className={primary}>
+            {busy ? 'Bezig…' : 'Code aanvragen'}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={verify} className="space-y-3">
+          <p className="text-xs text-zinc-400 leading-relaxed">
+            Als <span className="text-zinc-200">{email.trim()}</span> met een code mag inloggen, krijg je binnen een minuut een mail met een code. Kijk ook bij je spam.
+          </p>
+          <label className="block">
+            <span className="block text-xs text-zinc-400 mb-1.5">Code</span>
+            <input type="text" autoFocus autoComplete="one-time-code" inputMode="numeric" maxLength={10}
+              value={code} onChange={e => setCode(e.target.value)} placeholder="123456"
+              className={`${input} tracking-[0.3em] font-mono text-center`} />
+          </label>
+          <button type="submit" disabled={busy} className={primary}>
+            {busy ? 'Bezig…' : 'Inloggen'}
+          </button>
+          <div className="flex justify-between text-xs">
+            <button type="button" onClick={() => { setStep('email'); setError(null) }} className="text-zinc-500 hover:text-white transition-colors">
+              Ander adres
+            </button>
+            <button type="button" onClick={() => requestCode()} disabled={busy} className="text-zinc-500 hover:text-white transition-colors">
+              Nieuwe code sturen
+            </button>
+          </div>
+        </form>
+      )}
+      {error && <p className="text-xs text-red-400">{error}</p>}
+    </div>
+  )
+}
 
 function LoginForm() {
   const [loading, setLoading] = useState(false)
@@ -60,6 +166,8 @@ function LoginForm() {
         )}
         {loading ? 'Bezig met inloggen…' : 'Inloggen met Google'}
       </button>
+
+      <CodeLogin next={next} />
     </div>
   )
 }

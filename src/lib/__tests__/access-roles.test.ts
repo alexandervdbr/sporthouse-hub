@@ -33,6 +33,8 @@ const OUDE_VAKJES = [
   // Nieuw: Freelancers kreeg een niveau "bekijken" onder het bestaande
   // 'freelancers' (= beheren). Zie freelancers-access.test.ts.
   'freelancers_bekijken',
+  // Nieuw: inloggen met een code per mail (src/lib/login-code.ts).
+  'inloggen_met_code',
 ]
 
 // Zolang een onderdeel in de koelkast staat (src/lib/features.ts), geeft geen niveau

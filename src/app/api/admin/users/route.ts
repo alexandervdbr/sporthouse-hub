@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { requireAdmin, loadRoles, buildAppMetadata } from '@/lib/access-roles-server'
 import { pickTeamClient } from '@/lib/team-client'
 import { employmentPatchForAccount } from '@/lib/employment'
+import { sendInviteMail } from '@/lib/invite-mail-server'
 
 // GET — list all users
 export async function GET() {
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
 
   // `role` is hier de functie (bv. "Videograaf") voor Team; de toegang zit in
   // access_role. Welke sleutels daaruit volgen rekent de server uit.
-  const { email, full_name, phone, role, access_role, overrides, clients, planning_column, expires_at } = await req.json()
+  const { email, full_name, phone, role, access_role, overrides, clients, planning_column, expires_at, send_invite } = await req.json()
   if (!email?.trim()) return new Response('E-mailadres is verplicht', { status: 400 })
 
   const admin = createAdminClient()
@@ -131,5 +132,9 @@ export async function POST(req: Request) {
     })
   }
 
-  return Response.json({ id: data.user.id, email: data.user.email })
+  // De welkomstmail. Lukt die niet, dan blijft het account gewoon bestaan:
+  // het scherm toont waarom, en "Opnieuw sturen" kan later.
+  const mail = send_invite ? await sendInviteMail(data.user, new URL(req.url).origin) : null
+
+  return Response.json({ id: data.user.id, email: data.user.email, mail })
 }

@@ -68,9 +68,12 @@ export async function updateSession(request: NextRequest) {
   // De dagelijkse herinneringen van de materiaalplanner: aangeroepen door een
   // Apps Script-trigger zonder login; de route controleert zelf het gedeelde geheim.
   const isMaterialMailPage = pathname === '/api/materiaal/mail/due'
+  // De Send Email Hook van Supabase: komt zonder login, de route controleert
+  // zelf de handtekening. Zie src/app/api/auth/send-email/route.ts.
+  const isAuthHookPage = pathname === '/api/auth/send-email'
 
   // Unauthenticated → login (API routes get a 401 instead of a redirect)
-  if (!user && !isLoginPage && !isCallbackPage && !isSaveReelApiPage && !isPublicPage && !isSharePage && !isPlanningLinkPage && !isMaterialMailPage) {
+  if (!user && !isLoginPage && !isCallbackPage && !isSaveReelApiPage && !isPublicPage && !isSharePage && !isPlanningLinkPage && !isMaterialMailPage && !isAuthHookPage) {
     if (isApiPage) {
       return new NextResponse(JSON.stringify({ error: 'Unauthorized' }), {
         status: 401,
