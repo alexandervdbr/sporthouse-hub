@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { Suspense } from 'react'
 import Link from 'next/link'
 import { safeNext } from '@/lib/safe-next'
+import { isStaffEmail } from '@/lib/staff-domains'
 
 // Inloggen met een code per mail, voor stagiairs zonder Google-account. Wie
 // een code krijgt, beslist de server (src/lib/login-code.ts); dit formulier
@@ -17,12 +18,20 @@ function CodeLogin({ next }: { next: string | null }) {
   const [code,    setCode]    = useState('')
   const [busy,    setBusy]    = useState(false)
   const [error,   setError]   = useState<string | null>(null)
+  const [notice,  setNotice]  = useState<string | null>(null)
 
   async function requestCode(e?: React.FormEvent) {
     e?.preventDefault()
     const address = email.trim().toLowerCase()
     if (!address.includes('@')) { setError('Vul je e-mailadres in.'); return }
-    setBusy(true); setError(null)
+    // Een collega die hier verkeerd belandt: meteen zeggen, geen code
+    // aanvragen die toch nooit komt.
+    if (isStaffEmail(address)) {
+      setError(null)
+      setNotice('Met een Sporthouse-adres log je in met Google. Gebruik de knop "Inloggen met Google" hierboven.')
+      return
+    }
+    setBusy(true); setError(null); setNotice(null)
     const { error: err } = await createClient().auth.signInWithOtp({
       email: address,
       options: { shouldCreateUser: false },
@@ -84,7 +93,7 @@ function CodeLogin({ next }: { next: string | null }) {
           <label className="block">
             <span className="block text-xs text-zinc-400 mb-1.5">Je e-mailadres</span>
             <input type="email" autoFocus autoComplete="email" inputMode="email" value={email}
-              onChange={e => setEmail(e.target.value)} placeholder="naam@school.be" className={input} />
+              onChange={e => { setEmail(e.target.value); setNotice(null) }} placeholder="naam@school.be" className={input} />
           </label>
           <button type="submit" disabled={busy} className={primary}>
             {busy ? 'Bezig…' : 'Code aanvragen'}
@@ -94,6 +103,9 @@ function CodeLogin({ next }: { next: string | null }) {
         <form onSubmit={verify} className="space-y-3">
           <p className="text-xs text-zinc-400 leading-relaxed">
             Als <span className="text-zinc-200">{email.trim()}</span> met een code mag inloggen, krijg je binnen een minuut een mail met een code. Kijk ook bij je spam.
+          </p>
+          <p className="text-xs text-zinc-500 leading-relaxed">
+            Krijg je binnen 2 minuten geen mail? Dan kan dit adres niet met een code inloggen. Log in met Google, of vraag het aan je contactpersoon bij Sporthouse.
           </p>
           <label className="block">
             <span className="block text-xs text-zinc-400 mb-1.5">Code</span>
@@ -114,6 +126,7 @@ function CodeLogin({ next }: { next: string | null }) {
           </div>
         </form>
       )}
+      {notice && <p className="text-xs text-amber-300 leading-relaxed">{notice}</p>}
       {error && <p className="text-xs text-red-400">{error}</p>}
     </div>
   )
