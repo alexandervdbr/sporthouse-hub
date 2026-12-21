@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { createHmac } from 'crypto'
+import { hubMailConfig } from '@/lib/hub-mail'
 import { inviteMail, loginCodeMail, mayUseLoginCode, verifyHookSignature } from '@/lib/login-code'
 
 const NOW = new Date('2027-01-15T10:00:00Z')
@@ -66,13 +67,20 @@ describe('verifyHookSignature', () => {
   })
 })
 
+describe('hubMailConfig', () => {
+  it('leest de eigen variabelen, niet die van de poolwagens', () => {
+    const url = 'https://script.google.com/macros/s/abc123/exec'
+    const secret = 'x'.repeat(32)
+    expect(hubMailConfig({ HUB_MAIL_WORKER_URL: url, HUB_MAIL_WORKER_SECRET: secret })).toEqual({ url, secret })
+    expect(hubMailConfig({ POOLWAGENS_MAIL_WORKER_URL: url, POOLWAGENS_MAIL_WORKER_SECRET: secret })).toBeNull()
+  })
+})
+
 describe('de mails', () => {
   it('de codemail toont de code en waarschuwt', () => {
     const m = loginCodeMail('123456')
     expect(m.subject).toContain('123456')
     expect(m.text).toContain('Geef deze code nooit door')
-    expect(m.name).toBe('Sporthouse Hub')
-    expect(m.noReply).toBe(true)
   })
 
   it('de uitnodiging voor een stagiair legt de code uit en noemt de einddatum', () => {

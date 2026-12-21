@@ -85,9 +85,6 @@ export function verifyHookSignature(
 
 // ── De mails ────────────────────────────────────────────────────────────────
 
-/** Naam en no-reply voor alle mails van de hub zelf (zie apps-script/poolwagens-mail). */
-export const HUB_SENDER = { name: 'Sporthouse Hub', noReply: true } as const
-
 const escapeHtml = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -100,7 +97,6 @@ function layout(inner: string): string {
 export function loginCodeMail(token: string): Omit<MailMessage, 'to'> {
   const code = token.replace(/\D/g, '')
   return {
-    ...HUB_SENDER,
     subject: `Je inlogcode voor Sporthouse Hub: ${code}`,
     text: [
       'Je inlogcode voor Sporthouse Hub:',
@@ -160,7 +156,6 @@ export function inviteMail(i: InviteMailInput): Omit<MailMessage, 'to'> {
     : `<p style="margin:0 0 16px">Inloggen doe je met <strong>Inloggen met Google</strong>, met je account <strong>${escapeHtml(i.email)}</strong>.</p>`
 
   return {
-    ...HUB_SENDER,
     subject: 'Welkom op Sporthouse Hub',
     text: [
       hello,

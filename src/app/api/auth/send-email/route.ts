@@ -1,6 +1,6 @@
 import { after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
-import { trySendMail } from '@/lib/poolwagens/mail'
+import { trySendHubMail } from '@/lib/hub-mail'
 import { loginCodeMail, mayUseLoginCode, verifyHookSignature } from '@/lib/login-code'
 
 // Supabase's Send Email Hook: Supabase verstuurt zelf geen auth-mails meer,
@@ -57,7 +57,7 @@ export async function POST(req: Request) {
       return
     }
     if (!mayUseLoginCode(data.user)) return
-    const result = await trySendMail([data.user.email!], loginCodeMail(token))
+    const result = await trySendHubMail(data.user.email!, loginCodeMail(token))
     if (result.status !== 'verstuurd') console.error('Inlogcode niet verstuurd:', result.status, result.error)
   })
 

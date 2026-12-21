@@ -1,10 +1,10 @@
 import type { User } from '@supabase/supabase-js'
-import { trySendMail } from '@/lib/poolwagens/mail'
+import { trySendHubMail } from '@/lib/hub-mail'
 import { inviteMail, mayUseLoginCode } from '@/lib/login-code'
 import type { MailStatus } from '@/lib/poolwagens/types'
 
-// De welkomstmail bij een uitnodiging (Beheer → Gebruikers), via hetzelfde
-// Apps Script als de poolwagenmails. Of er uitleg over de inlogcode in staat,
+// De welkomstmail bij een uitnodiging (Beheer → Gebruikers), via het eigen
+// Apps Script van de hub (src/lib/hub-mail.ts). Of er uitleg over de inlogcode in staat,
 // hangt af van het account zelf (mayUseLoginCode), niet van wat het scherm
 // dacht.
 //
@@ -13,7 +13,7 @@ import type { MailStatus } from '@/lib/poolwagens/types'
 export async function sendInviteMail(user: User, origin: string): Promise<{ status: MailStatus; error: string | null }> {
   if (!user.email) return { status: 'geen_ontvangers', error: null }
   const name = (user.user_metadata?.full_name ?? user.user_metadata?.name ?? '') as string
-  return trySendMail([user.email], inviteMail({
+  return trySendHubMail(user.email, inviteMail({
     name,
     email: user.email,
     loginUrl: `${origin.replace(/\/$/, '')}/login`,

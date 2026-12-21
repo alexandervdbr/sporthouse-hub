@@ -40,10 +40,6 @@ export interface MailMessage {
   subject: string
   text: string
   html: string
-  /** Afzendernaam; het script aanvaardt alleen namen uit zijn eigen lijst. Leeg = "Sporthouse Poolwagens". */
-  name?: string
-  /** Versturen vanaf no-reply@<domein> in plaats van het eigen adres (alleen Workspace). */
-  noReply?: boolean
 }
 
 /** Geen regeleinden in een onderwerp of adres: anders kan een waarde extra headers toevoegen. */
@@ -52,16 +48,10 @@ export function headerValue(value: string): string {
 }
 
 /** Wat de hub naar het script stuurt (zonder het geheim). */
-export function workerPayload(msg: MailMessage): Omit<MailMessage, 'noReply'> & { no_reply?: true } {
+export function workerPayload(msg: MailMessage): MailMessage {
   const to = msg.to.map(headerValue).filter(isEmail)
   if (to.length === 0) throw new Error('Geen geldige ontvangers.')
-  return {
-    to, subject: headerValue(msg.subject).slice(0, 250), text: msg.text, html: msg.html,
-    // Alleen meesturen als het gezet is: een script van vóór deze velden
-    // negeert ze gewoon, en de poolwagenmails blijven zoals ze waren.
-    ...(msg.name ? { name: headerValue(msg.name).slice(0, 60) } : {}),
-    ...(msg.noReply ? { no_reply: true as const } : {}),
-  }
+  return { to, subject: headerValue(msg.subject).slice(0, 250), text: msg.text, html: msg.html }
 }
 
 export async function sendMail(config: MailConfig, msg: MailMessage, fetchFn: typeof fetch = fetch): Promise<void> {
