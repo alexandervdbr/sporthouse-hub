@@ -198,6 +198,13 @@ const ALL_MODULES: AccessModule[] = [
     ],
   },
   {
+    // Zie src/lib/login-code.ts. Werkt nooit voor wie Beheer heeft, ook als
+    // het hier aan staat: die logt altijd in met Google.
+    key: 'inloggen_met_code', label: 'Inloggen met code', group: 'Gevoelig',
+    hint: 'Inloggen zonder Google, met een code per mail. Bedoeld voor stagiairs met een schooladres. Werkt nooit voor wie Beheer heeft.',
+    levels: AAN_UIT('inloggen_met_code'),
+  },
+  {
     key: 'beheer', label: 'Beheer', group: 'Gevoelig',
     hint: 'Gebruikers, rollen en klanten beheren. Wie dit heeft, mag overal alles.',
     levels: AAN_UIT('beheer'),
