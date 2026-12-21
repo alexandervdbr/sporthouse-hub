@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
   Upload, Download, Trash2, X, Plus, Loader2,
-  ImageIcon, Film, Layers, Settings, ChevronDown, User,
+  ImageIcon, Film, FileText, Layers, Settings, ChevronDown, User,
   Link as LinkIcon, ExternalLink, Copy, Check,
 } from 'lucide-react'
 import JSZip from 'jszip'
@@ -13,7 +13,7 @@ import { DriveThumbnail, DrivePreviewModal } from '@/components/shared/DrivePrev
 import { putFileToDrive } from '@/lib/drive-upload-client'
 import { rememberUpload, forgetUpload } from '@/lib/pending-uploads'
 import {
-  isAllowedPreassistExt, ALLOWED_PREASSIST_HINT, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL,
+  isAllowedUploadExt, isAllowedImageExt, ALLOWED_UPLOAD_HINT, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL,
 } from '@/lib/upload-policy'
 import { MAX_ZIP_BYTES, MAX_ZIP_LABEL, saveZip, uniqueZipPath } from '@/lib/zip-download'
 import { preassistRequiresClient } from '@/lib/preassist-upload'
@@ -74,6 +74,15 @@ function formatSize(bytes: number | null) {
 }
 
 function isVideo(type: string) { return type.startsWith('video/') }
+
+// Pré-assist neemt dezelfde bestanden aan als de client-uploads, dus naast
+// beeld en video ook presentaties, documenten en ontwerpbestanden. Die
+// krijgen een documenticoon waar Drive geen voorbeeld van maakt.
+function FileKindIcon({ type, name, size }: { type: string; name: string; size: number }) {
+  if (isVideo(type)) return <Film size={size} />
+  if (isAllowedImageExt(name)) return <ImageIcon size={size} />
+  return <FileText size={size} />
+}
 
 // Namen van afgekeurde bestanden, afgekapt zodat een map van veertig foto's
 // geen melding van tien regels oplevert.
@@ -202,7 +211,7 @@ function SubmissionCard({ sub, canDelete, onDelete, hideTitle }: {
           )
         ) : (
           <div className="w-full h-full flex items-center justify-center text-zinc-700">
-            {video ? <Film size={28} /> : <ImageIcon size={28} />}
+            <FileKindIcon type={sub.file_type} name={sub.file_name} size={28} />
           </div>
         )}
         {video && (
@@ -215,12 +224,12 @@ function SubmissionCard({ sub, canDelete, onDelete, hideTitle }: {
             <button onClick={() => setPreviewOpen(true)}
               aria-label="Voorbeeld bekijken"
               className="tap-target p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors">
-              {video ? <Film size={15} /> : <ImageIcon size={15} />}
+              <FileKindIcon type={sub.file_type} name={sub.file_name} size={15} />
             </button>
           ) : openLink && (
             <a href={openLink}
               className="tap-target p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors">
-              {video ? <Film size={15} /> : <ImageIcon size={15} />}
+              <FileKindIcon type={sub.file_type} name={sub.file_name} size={15} />
             </a>
           )}
           {downloadHref && (
@@ -275,8 +284,8 @@ function SubmissionCard({ sub, canDelete, onDelete, hideTitle }: {
 // één pdf sleept, hoort over allebei iets te lezen en te zien welk bestand
 // het betrof.
 export function screenFiles(files: File[]): { accepted: File[]; rejected: string | null } {
-  const wrongType = files.filter(f => !isAllowedPreassistExt(f.name))
-  const tooBig    = files.filter(f => isAllowedPreassistExt(f.name) && f.size > MAX_UPLOAD_BYTES)
+  const wrongType = files.filter(f => !isAllowedUploadExt(f.name))
+  const tooBig    = files.filter(f => isAllowedUploadExt(f.name) && f.size > MAX_UPLOAD_BYTES)
 
   const reasons = [
     tooBig.length    ? `groter dan ${MAX_UPLOAD_LABEL}: ${namesOf(tooBig)}` : null,
@@ -284,9 +293,9 @@ export function screenFiles(files: File[]): { accepted: File[]; rejected: string
   ].filter(Boolean)
 
   return {
-    accepted: files.filter(f => isAllowedPreassistExt(f.name) && f.size <= MAX_UPLOAD_BYTES),
+    accepted: files.filter(f => isAllowedUploadExt(f.name) && f.size <= MAX_UPLOAD_BYTES),
     rejected: reasons.length
-      ? `Overgeslagen — ${reasons.join('; ')}. Toegestaan: ${ALLOWED_PREASSIST_HINT}.`
+      ? `Overgeslagen — ${reasons.join('; ')}. Toegestaan: ${ALLOWED_UPLOAD_HINT}.`
       : null,
   }
 }
@@ -583,8 +592,8 @@ function UploadModal({ section, editionId, onClose, onUploaded, groups, proposed
             <p className="text-xs text-zinc-600">
               Meerdere bestanden tegelijk mogelijk — max {MAX_UPLOAD_LABEL} per bestand
             </p>
-            <p className="text-[11px] text-zinc-700">{ALLOWED_PREASSIST_HINT}</p>
-            <input ref={inputRef} type="file" multiple accept="image/*,video/*" className="hidden"
+            <p className="text-[11px] text-zinc-700">{ALLOWED_UPLOAD_HINT}</p>
+            <input ref={inputRef} type="file" multiple className="hidden"
               onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
           </div>
 
@@ -701,9 +710,9 @@ function UploadModal({ section, editionId, onClose, onUploaded, groups, proposed
                   <div className="flex items-center gap-3 px-3 py-2">
 
                     {/* Icon */}
-                    {isVideo(entry.file.type)
-                      ? <Film size={12} className="text-zinc-500 flex-shrink-0" />
-                      : <ImageIcon size={12} className="text-zinc-500 flex-shrink-0" />}
+                    <span className="text-zinc-500 flex-shrink-0">
+                      <FileKindIcon type={entry.file.type} name={entry.file.name} size={12} />
+                    </span>
 
                     {/* File name */}
                     <span className="text-xs text-zinc-300 truncate flex-1 min-w-0">{entry.file.name}</span>
