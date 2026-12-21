@@ -30,7 +30,15 @@ export async function POST(req: Request) {
     timestamp: req.headers.get('webhook-timestamp'),
     signature: req.headers.get('webhook-signature'),
   }, body)
-  if (!ok) return Response.json({ error: { http_code: 401, message: 'Ongeldige handtekening.' } }, { status: 401 })
+  if (!ok) {
+    // Meestal: SUPABASE_SEND_EMAIL_HOOK_SECRET ontbreekt in deze omgeving,
+    // of hoort bij een andere hook. Geen geheimen in de log.
+    console.warn('Inlogcode: handtekening klopt niet', {
+      secretSet: !!process.env[HOOK_SECRET_ENV],
+      hasHeaders: !!req.headers.get('webhook-signature'),
+    })
+    return Response.json({ error: { http_code: 401, message: 'Ongeldige handtekening.' } }, { status: 401 })
+  }
 
   let payload: HookPayload
   try {
@@ -46,7 +54,10 @@ export async function POST(req: Request) {
   const action = payload.email_data?.email_action_type
   const token = payload.email_data?.token
   const userId = payload.user?.id
-  if (action !== 'magiclink' || !token || !userId) return Response.json({})
+  if (action !== 'magiclink' || !token || !userId) {
+    console.warn('Inlogcode: geen mail voor dit soort verzoek', { action, hasToken: !!token, hasUser: !!userId })
+    return Response.json({})
+  }
 
   after(async () => {
     // Het account vers ophalen in plaats van de kopie in de hook te geloven:
@@ -56,9 +67,13 @@ export async function POST(req: Request) {
       console.error('Inlogcode: account niet gevonden', error?.message)
       return
     }
-    if (!mayUseLoginCode(data.user)) return
+    if (!mayUseLoginCode(data.user)) {
+      console.warn('Inlogcode: account mag niet met een code inloggen', { userId })
+      return
+    }
     const result = await trySendHubMail(data.user.email!, loginCodeMail(token))
     if (result.status !== 'verstuurd') console.error('Inlogcode niet verstuurd:', result.status, result.error)
+    else console.log('Inlogcode verstuurd', { userId })
   })
 
   return Response.json({})
