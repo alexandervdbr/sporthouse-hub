@@ -1,5 +1,5 @@
 // Shared allowlist for general-purpose uploads (client Bestanden, Sporthouse
-// documents). Built from the exact extension
+// documents, Pré-assist). Built from the exact extension
 // categories FileManager.tsx already defines for its own file-type icons —
 // those represent every format the app already anticipates handling — minus
 // .sh, the one category in there that's a real script/executable format
@@ -40,24 +40,6 @@ export const ALLOWED_IMAGE_HINT = 'Afbeeldingen (JPG, PNG, WebP, GIF, HEIC, …)
 
 export function isAllowedImageExt(filename: string): boolean {
   return ALLOWED_IMAGE_EXTS.includes(fileExt(filename))
-}
-
-// Pré-assist neemt alleen beeld en video aan: het is een inzamelbak voor
-// content, niet voor documenten.
-//
-// Op extensie, net als de lijsten hierboven, in plaats van op het MIME-type
-// dat de browser meestuurt. Dat laatste deed Pré-assist eerder met
-// `file.type.startsWith('image/')`, en daar glipt 'image/svg+xml' doorheen:
-// een afbeelding die scripts kan bevatten, en waar de rest van het platform
-// juist om die reden niet op het woord van de client afgaat.
-//
-// svg valt hier dus af. Niemand levert een logo aan als inzending, en de
-// cameraformaten die mensen wél insturen staan er allemaal in.
-export const ALLOWED_PREASSIST_EXTS = [...IMAGE_EXTS.filter(e => e !== 'svg'), ...VIDEO_EXTS]
-export const ALLOWED_PREASSIST_HINT = "Afbeeldingen en video's (JPG, PNG, HEIC, MP4, MOV, …)"
-
-export function isAllowedPreassistExt(filename: string): boolean {
-  return ALLOWED_PREASSIST_EXTS.includes(fileExt(filename))
 }
 
 // Narrower allowlist for plain-text document uploads (kennisbank), which are

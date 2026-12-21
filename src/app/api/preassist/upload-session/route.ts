@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { isDriveStorageConfigured, createResumableUploadSession, getOrCreateFolderPath, driveRootFolderId, driveErrorMessage } from '@/lib/drive-storage'
 import { hasOpenSection, hasClientAccess } from '@/lib/auth-permissions'
-import { isAllowedPreassistExt, ALLOWED_PREASSIST_HINT, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from '@/lib/upload-policy'
+import { isAllowedUploadExt, ALLOWED_UPLOAD_HINT, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from '@/lib/upload-policy'
 import { preassistFolderSegments, preassistUploadName, preassistRequiresClient } from '@/lib/preassist-upload'
 
 // Opent een Drive-sessie en geeft de browser de sessie-URL, zodat die de
@@ -51,8 +51,8 @@ export async function POST(request: NextRequest) {
   if (preassistRequiresClient(section) && !clientId && !proposedClient) {
     return NextResponse.json({ error: 'Kies een klant.' }, { status: 400 })
   }
-  if (!isAllowedPreassistExt(filename)) {
-    return NextResponse.json({ error: `Dit bestandstype wordt niet ondersteund. Toegestaan: ${ALLOWED_PREASSIST_HINT}.` }, { status: 400 })
+  if (!isAllowedUploadExt(filename)) {
+    return NextResponse.json({ error: `Dit bestandstype wordt niet ondersteund. Toegestaan: ${ALLOWED_UPLOAD_HINT}.` }, { status: 400 })
   }
   if (fileSize > MAX_UPLOAD_BYTES) {
     return NextResponse.json({ error: `Bestand mag niet groter zijn dan ${MAX_UPLOAD_LABEL}.` }, { status: 400 })

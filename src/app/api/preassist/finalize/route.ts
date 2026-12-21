@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { getFileMetadata, trashFile, getResumableUploadResult, getOrCreateFolderPath, driveRootFolderId, shareWithAnyoneWithLink } from '@/lib/drive-storage'
 import { hasOpenSection, hasClientAccess } from '@/lib/auth-permissions'
-import { isAllowedPreassistExt, ALLOWED_PREASSIST_HINT } from '@/lib/upload-policy'
+import { isAllowedUploadExt, ALLOWED_UPLOAD_HINT } from '@/lib/upload-policy'
 import { preassistFolderSegments, preassistRequiresClient } from '@/lib/preassist-upload'
 
 // Aangeroepen zodra de browser de bytes rechtstreeks naar de sessie-URL van
@@ -123,9 +123,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Kon de doelmap niet verifiëren.' }, { status: 500 })
   }
 
-  if (!isAllowedPreassistExt(driveFile.name)) {
+  if (!isAllowedUploadExt(driveFile.name)) {
     try { await trashFile(driveFile.id) } catch { /* best effort cleanup */ }
-    return NextResponse.json({ error: `Dit bestandstype wordt niet ondersteund. Toegestaan: ${ALLOWED_PREASSIST_HINT}.` }, { status: 400 })
+    return NextResponse.json({ error: `Dit bestandstype wordt niet ondersteund. Toegestaan: ${ALLOWED_UPLOAD_HINT}.` }, { status: 400 })
   }
 
   // BEWUSTE publieke deling (de enige in de app): de downloadknop van
