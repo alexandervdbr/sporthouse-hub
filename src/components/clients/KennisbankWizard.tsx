@@ -28,6 +28,9 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
   // de laatste stand meeneemt zonder telkens opnieuw gezet te worden.
   const pending = useRef<Record<string, string>>({})
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // De opslag die nu loopt. Sluiten moet daarop wachten: de wachtrij is dan al
+  // leeg, maar of de tekst bewaard is, weten we nog niet.
+  const inFlight = useRef<Promise<void> | null>(null)
   const sectionsRef = useRef<KennisbankSection[]>([])
   useEffect(() => { sectionsRef.current = sections }, [sections])
 
@@ -43,11 +46,16 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
       .finally(() => setLoading(false))
   }, [clientId])
 
-  const flush = useCallback(async () => {
+  // Geeft terug of alles bewaard is.
+  const flush = useCallback(async (): Promise<boolean> => {
+    while (inFlight.current) await inFlight.current
     const batch = pending.current
-    if (Object.keys(batch).length === 0) return
+    if (Object.keys(batch).length === 0) return true
     pending.current = {}
     setSaving(true)
+    let ok = true
+    let release = () => {}
+    inFlight.current = new Promise<void>(resolve => { release = resolve })
     try {
       const res = await fetch('/api/kennisbank', {
         method: 'PUT',
@@ -58,12 +66,16 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
       setSavedAt(new Date())
       setError('')
     } catch (e) {
+      ok = false
       setError(e instanceof Error ? e.message : 'Opslaan mislukt')
       // Terug in de wachtrij, zodat een mislukte poging niet stilzwijgend
       // verdwijnt en de volgende wijziging hem meeneemt.
       pending.current = { ...batch, ...pending.current }
     }
     setSaving(false)
+    inFlight.current = null
+    release()
+    return ok
   }, [clientId])
 
   function update(key: string, value: string) {
@@ -95,13 +107,17 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
     const s = sections.find(x => x.key === key)
     if (s && (s.title.trim() || s.answer.trim()) && !confirm('Deze sectie verwijderen?')) return
     setSections(prev => prev.filter(x => x.key !== key))
-    await fetch(`/api/kennisbank?clientId=${clientId}&key=${encodeURIComponent(key)}`, { method: 'DELETE' })
+    const res = await fetch(`/api/kennisbank?clientId=${clientId}&key=${encodeURIComponent(key)}`, { method: 'DELETE' }).catch(() => null)
+    if (!res?.ok) {
+      if (s) setSections(prev => [...prev, s].sort((a, b) => a.sort_order - b.sort_order))
+      setError('Sectie verwijderen mislukt.')
+    }
   }
 
   // Niets verliezen bij sluiten of wisselen van blok.
   async function close() {
     if (timer.current) clearTimeout(timer.current)
-    await flush()
+    if (!(await flush()) && !confirm('Je laatste wijzigingen konden niet bewaard worden. Toch sluiten? Dan zijn ze weg.')) return
     onSaved(Object.values(answers).filter(a => a.trim()).length)
     onClose()
   }
