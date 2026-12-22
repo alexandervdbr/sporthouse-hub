@@ -191,7 +191,7 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
                     <span className="w-32 flex-shrink-0 truncate text-xs text-zinc-300">{p.emp}</span>
                     <span className="flex flex-wrap gap-1">
                       {periodesVan(p).map(per => (
-                        <PeriodeBlokje key={`${per.van}${per.helft}`} periode={per} kleur={kleuren[per.status]} vandaag={vandaag} />
+                        <PeriodeBlokje key={`${per.van}${per.helft}`} periode={per} kleuren={kleuren} vandaag={vandaag} />
                       ))}
                     </span>
                   </div>
