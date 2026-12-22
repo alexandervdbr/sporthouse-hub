@@ -1,4 +1,5 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
+import { hasClientAccess } from '@/lib/auth-permissions'
 
 export async function GET(req: Request) {
   const supabase = await createClient()
@@ -9,6 +10,7 @@ export async function GET(req: Request) {
   const clientId = searchParams.get('clientId')
   const period = searchParams.get('period') ?? '3m'
   if (!clientId) return new Response('clientId required', { status: 400 })
+  if (!hasClientAccess(user, clientId)) return new Response('Forbidden', { status: 403 })
 
   const now = new Date()
   let from: Date

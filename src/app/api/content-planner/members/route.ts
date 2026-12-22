@@ -1,5 +1,5 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
-import { isAdminUser } from '@/lib/auth-permissions'
+import { hasClientAccess, isAdminUser } from '@/lib/auth-permissions'
 
 const VALID_ROLES = ['pm', 'designer']
 
@@ -22,6 +22,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url)
   const clientId = searchParams.get('clientId')
   if (!clientId) return new Response('clientId required', { status: 400 })
+  if (!hasClientAccess(user, clientId)) return new Response('Forbidden', { status: 403 })
 
   const admin = createAdminClient()
   const { data, error } = await admin
