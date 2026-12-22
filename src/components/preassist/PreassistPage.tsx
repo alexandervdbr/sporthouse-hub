@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import {
   Upload, Download, Trash2, X, Plus, Loader2,
   ImageIcon, Film, FileText, Layers, Settings, ChevronDown, User,
-  Link as LinkIcon, ExternalLink, Copy, Check,
+  Link as LinkIcon, ExternalLink, Copy, Check, Pencil,
 } from 'lucide-react'
 import JSZip from 'jszip'
 import { Client } from '@/types/database'
@@ -842,6 +842,7 @@ function EditionModal({ editions, onClose, onRefresh }: {
   const [saving,     setSaving]     = useState(false)
   const [busy,       setBusy]       = useState<string | null>(null)
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
+  const [editing,    setEditing]    = useState<{ id: string; title: string } | null>(null)
   const [error,      setError]      = useState<string | null>(null)
   const [counts,     setCounts]     = useState<Record<string, number> | null>(null)
 
@@ -872,6 +873,30 @@ function EditionModal({ editions, onClose, onRefresh }: {
     setBusy(null)
     if (error) { setError(`Activeren mislukt: ${error.message}`); return }
     onRefresh()
+  }
+
+  async function renameEdition() {
+    if (!editing || busy) return
+    const title = editing.title.trim()
+    if (!title) return
+    if (title === editions.find(e => e.id === editing.id)?.title) { setEditing(null); return }
+    setBusy(editing.id); setError(null)
+    // Via de server, want de map in Drive draagt dezelfde naam en moet mee.
+    try {
+      const res = await fetch('/api/preassist/editions', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: editing.id, title }),
+      })
+      const body = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(body?.error ?? `Hernoemen mislukt (${res.status}).`)
+      if (body?.warning) setError(body.warning)
+      setEditing(null)
+      onRefresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Hernoemen mislukt.')
+    }
+    setBusy(null)
   }
 
   async function deleteEdition(id: string) {
@@ -909,7 +934,29 @@ function EditionModal({ editions, onClose, onRefresh }: {
           <button onClick={onClose} aria-label="Sluiten" className="text-zinc-500 hover:text-zinc-200 transition-colors"><X size={18} /></button>
         </div>
         <div className="space-y-2 mb-5 max-h-52 overflow-y-auto">
-          {editions.map(e => (
+          {editions.map(e => editing?.id === e.id ? (
+            <div key={e.id} className="flex items-center gap-2 px-3 py-2 rounded-lg"
+              style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.2)' }}>
+              <input type="text" autoFocus aria-label="Naam van de editie" maxLength={120}
+                value={editing.title} disabled={busy === e.id}
+                onFocus={ev => ev.target.select()}
+                onChange={ev => setEditing({ id: e.id, title: ev.target.value })}
+                onKeyDown={ev => {
+                  if (ev.key === 'Enter') renameEdition()
+                  // Escape stopt alleen het hernoemen, niet het hele venster.
+                  if (ev.key === 'Escape') { ev.stopPropagation(); setEditing(null) }
+                }}
+                className="flex-1 min-w-0 bg-transparent text-sm text-zinc-200 focus:outline-none disabled:opacity-50" />
+              <button onClick={renameEdition} disabled={busy === e.id || !editing.title.trim()} aria-label="Naam opslaan"
+                className="text-zinc-400 hover:text-green-500 disabled:opacity-40 transition-colors flex-shrink-0">
+                {busy === e.id ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+              </button>
+              <button onClick={() => setEditing(null)} disabled={busy === e.id} aria-label="Annuleren"
+                className="text-zinc-500 hover:text-zinc-300 disabled:opacity-40 transition-colors flex-shrink-0">
+                <X size={13} />
+              </button>
+            </div>
+          ) : (
             <div key={e.id} className="flex items-center gap-2 px-3 py-2 rounded-lg"
               style={{ background: 'rgba(255,255,255,0.05)', border: e.active ? '1px solid rgba(58,145,63,0.4)' : '1px solid transparent' }}>
               <div className="min-w-0 flex-1">
@@ -928,6 +975,13 @@ function EditionModal({ editions, onClose, onRefresh }: {
               ) : (
                 <button onClick={() => setActive(e.id)} disabled={busy === e.id}
                   className="text-[10px] text-zinc-500 hover:text-zinc-300 disabled:opacity-50 transition-colors flex-shrink-0">Activeren</button>
+              )}
+              {confirmDel !== e.id && (
+                <button onClick={() => { setConfirmDel(null); setError(null); setEditing({ id: e.id, title: e.title }) }}
+                  disabled={busy !== null} aria-label="Naam aanpassen" title="Naam aanpassen"
+                  className="text-zinc-500 hover:text-zinc-200 disabled:opacity-50 transition-colors flex-shrink-0">
+                  <Pencil size={13} />
+                </button>
               )}
               {confirmDel === e.id ? (
                 <div className="flex items-center gap-1 flex-shrink-0">
