@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { parseOptions } from '@/lib/copy-options'
 import {
   Sparkles, Send, Copy, Check, Plus, Trash2,
   BookOpen, Wand2, Loader2, RotateCcw,
@@ -81,12 +82,6 @@ function CopyBlock({ content }: { content: string }) {
       </button>
     </div>
   )
-}
-
-function parseOptions(text: string): string[] {
-  const parts = text.split(/(?=^[1-9]\.\s)/m).filter(p => p.trim())
-  if (parts.length >= 2) return parts.map(p => p.replace(/^[1-9]\.\s*/, '').trim())
-  return [text.trim()]
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────

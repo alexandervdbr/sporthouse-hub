@@ -1,14 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+import type { Snippet } from '@/lib/snippets'
 import { Scissors, Copy, Check, Loader2, RefreshCw } from 'lucide-react'
-
-interface Snippet {
-  quote: string
-  reden: string
-  platform: string[]
-  toon: string
-}
 
 const TOON_COLORS: Record<string, string> = {
   grappig:       '#d97706',
@@ -41,12 +35,12 @@ function SnippetCard({ snippet, index }: { snippet: Snippet; index: number }) {
       <div className="flex items-center justify-between px-4 py-2.5 border-b border-zinc-800">
         <div className="flex items-center gap-2.5">
           <span className="text-xs font-mono text-zinc-600">#{index + 1}</span>
-          <span
+          {snippet.toon && <span
             className="text-xs px-2 py-0.5 rounded-full font-medium capitalize"
             style={{ backgroundColor: `${color}20`, color }}
           >
             {snippet.toon}
-          </span>
+          </span>}
         </div>
         <div className="flex items-center gap-1.5">
           {snippet.platform.map(p => (

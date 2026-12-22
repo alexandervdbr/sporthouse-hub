@@ -1,5 +1,6 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { statsRange } from '@/lib/planner-stats'
 
 export async function GET(req: Request) {
   const supabase = await createClient()
@@ -12,28 +13,15 @@ export async function GET(req: Request) {
   if (!clientId) return new Response('clientId required', { status: 400 })
   if (!hasClientAccess(user, clientId)) return new Response('Forbidden', { status: 403 })
 
-  const now = new Date()
-  let from: Date
-
-  if (period === '1m') {
-    from = new Date(now.getFullYear(), now.getMonth(), 1)
-  } else if (period === 'prev') {
-    from = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-    now.setDate(0) // last day of previous month
-  } else if (period === '1y') {
-    from = new Date(now.getFullYear(), 0, 1)
-  } else {
-    // default: 3m
-    from = new Date(now.getFullYear(), now.getMonth() - 2, 1)
-  }
+  const { from, to } = statsRange(period, new Date())
 
   const admin = createAdminClient()
   const { data, error } = await admin
     .from('content_planner_push_log')
     .select('post_date, post_title, designer, pushed_by, pushed_at')
     .eq('client_id', clientId)
-    .gte('post_date', from.toISOString().slice(0, 10))
-    .lte('post_date', now.toISOString().slice(0, 10))
+    .gte('post_date', from)
+    .lte('post_date', to)
     .order('post_date', { ascending: true })
 
   if (error) return new Response(error.message, { status: 500 })

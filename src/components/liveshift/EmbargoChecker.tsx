@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import { MAX_PDF_LABEL, uploadPdf } from '@/lib/pdf-upload'
 import { ShieldAlert, ShieldCheck, ShieldQuestion, Upload, Trash2, Loader2, RefreshCw, FileText, ChevronDown } from 'lucide-react'
 
 interface Doc {
@@ -29,10 +30,17 @@ export default function EmbargoChecker({ clientId }: { clientId: string }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   async function loadDoc() {
-    const res = await fetch(`/api/liveshift/embargo?clientId=${clientId}`)
-    const data = await res.json()
-    setDoc(Array.isArray(data) && data.length > 0 ? data[0] : null)
-    setLoadingDoc(false)
+    try {
+      const res = await fetch(`/api/liveshift/embargo?clientId=${clientId}`)
+      if (!res.ok) throw new Error()
+      const data = await res.json()
+      setDoc(Array.isArray(data) && data.length > 0 ? data[0] : null)
+    } catch {
+      setUploadError('Het embargo-document kon niet geladen worden.')
+      setExpanded(true)
+    } finally {
+      setLoadingDoc(false)
+    }
   }
 
   async function checkEmbargo() {
@@ -60,15 +68,9 @@ export default function EmbargoChecker({ clientId }: { clientId: string }) {
   async function handleUpload(file: File) {
     setUploading(true)
     setUploadError(null)
-    const form = new FormData()
-    form.append('file', file)
-    form.append('clientId', clientId)
-
-    const res = await fetch('/api/liveshift/embargo/upload', { method: 'POST', body: form })
-    const data = await res.json()
-
-    if (!res.ok) {
-      setUploadError(data.error)
+    const error = await uploadPdf('/api/liveshift/embargo/upload', file, clientId)
+    if (error) {
+      setUploadError(error)
     } else {
       setResult(null)
       await loadDoc()
@@ -78,9 +80,14 @@ export default function EmbargoChecker({ clientId }: { clientId: string }) {
 
   async function handleDelete(id: string) {
     setDeletingId(id)
-    await fetch(`/api/liveshift/embargo?id=${id}`, { method: 'DELETE' })
-    setDoc(null)
-    setResult(null)
+    setUploadError(null)
+    const res = await fetch(`/api/liveshift/embargo?id=${id}`, { method: 'DELETE' }).catch(() => null)
+    if (res?.ok) {
+      setDoc(null)
+      setResult(null)
+    } else {
+      setUploadError('Verwijderen mislukt. Het document staat er nog.')
+    }
     setDeletingId(null)
   }
 
@@ -187,14 +194,18 @@ export default function EmbargoChecker({ clientId }: { clientId: string }) {
               ? <Loader2 size={13} className="animate-spin text-zinc-500" />
               : <Upload size={13} />
             }
-            {uploading ? 'Verwerken…' : doc ? 'Embargo-document vervangen' : 'Embargo-document uploaden (PDF)'}
+            {uploading ? 'Verwerken…' : doc ? 'Embargo-document vervangen' : `Embargo-document uploaden (PDF, max ${MAX_PDF_LABEL})`}
             <input
               ref={fileInputRef}
               type="file"
               accept=".pdf,application/pdf"
               className="hidden"
               disabled={uploading}
-              onChange={e => e.target.files?.[0] && handleUpload(e.target.files[0])}
+              onChange={e => {
+                const file = e.target.files?.[0]
+                e.target.value = '' // zelfde bestand nog eens kiezen moet kunnen
+                if (file) handleUpload(file)
+              }}
             />
           </label>
 

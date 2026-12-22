@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { hasClientAccess } from '@/lib/auth-permissions'
 
 export async function GET(request: NextRequest) {
   const clientId = request.nextUrl.searchParams.get('clientId')
@@ -8,6 +9,10 @@ export async function GET(request: NextRequest) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Niet ingelogd' }, { status: 401 })
+
+  if (!hasClientAccess(user, clientId)) {
+    return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
+  }
 
   const { data, error } = await supabase
     .from('biocartis_documents')
@@ -26,6 +31,12 @@ export async function DELETE(request: NextRequest) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Niet ingelogd' }, { status: 401 })
+
+  const { data: doc } = await supabase.from('biocartis_documents').select('client_id').eq('id', id).maybeSingle()
+  if (!doc) return NextResponse.json({ error: 'Niet gevonden.' }, { status: 404 })
+  if (!hasClientAccess(user, doc.client_id)) {
+    return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
+  }
 
   const { error } = await supabase.from('biocartis_documents').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

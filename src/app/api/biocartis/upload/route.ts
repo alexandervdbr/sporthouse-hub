@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { hasClientAccess } from '@/lib/auth-permissions'
+import { MAX_PDF_BYTES, PDF_TOO_BIG } from '@/lib/pdf-upload'
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient()
@@ -14,12 +16,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Bestand en clientId zijn vereist.' }, { status: 400 })
   }
 
+  if (!hasClientAccess(user, clientId)) {
+    return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
+  }
+
   if (file.type !== 'application/pdf') {
     return NextResponse.json({ error: 'Alleen PDF-bestanden zijn toegestaan.' }, { status: 400 })
   }
 
-  if (file.size > 20 * 1024 * 1024) {
-    return NextResponse.json({ error: 'Bestand is te groot (max 20MB).' }, { status: 400 })
+  if (file.size > MAX_PDF_BYTES) {
+    return NextResponse.json({ error: PDF_TOO_BIG }, { status: 400 })
   }
 
   try {

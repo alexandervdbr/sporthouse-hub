@@ -23,6 +23,7 @@ export async function POST(request: NextRequest) {
     .from('liveshift_embargo_docs')
     .select('content, filename')
     .eq('client_id', clientId)
+    .order('created_at', { ascending: false })
     .limit(1)
     .single()
 
