@@ -156,7 +156,7 @@ export const TOOL_CATALOG: ToolDefinition[] = [
   {
     id: 'club-lookup',
     label: 'Club Lookup',
-    description: 'Zoek de juiste interne benaming voor elke club — eén klik om te kopiëren, met seizoensupdate via Sofascore.',
+    description: 'Zoek de juiste interne benaming voor elke club — eén klik om te kopiëren, met seizoensupdate.',
     icon: Search,
     color: '#057a55',
     href: at('club-lookup'),

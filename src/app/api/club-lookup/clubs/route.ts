@@ -1,5 +1,6 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { isAdminUser, hasClientAccess } from '@/lib/auth-permissions'
+import { fetchAllRows } from '@/lib/planning-paginate'
 
 async function requireAdmin() {
   const supabase = await createClient()
@@ -18,15 +19,18 @@ export async function GET(req: Request) {
   if (!hasClientAccess(user, clientId)) return new Response('Forbidden', { status: 403 })
 
   const admin = createAdminClient()
-  const { data, error } = await admin
-    .from('club_lookup_clubs')
-    .select('id, full_name, short_name, competition, level, country, sofascore_id, needs_name, updated_at')
-    .eq('client_id', clientId)
-    .order('competition')
-    .order('full_name')
-
-  if (error) return new Response(error.message, { status: 500 })
-  return Response.json(data ?? [])
+  try {
+    return Response.json(await fetchAllRows(() => admin
+      .from('club_lookup_clubs')
+      .select('id, full_name, short_name, competition, level, country, sofascore_id, needs_name, updated_at')
+      .eq('client_id', clientId)
+      .order('competition')
+      .order('full_name')
+      .order('id')))
+  } catch (err) {
+    console.error('Clubs laden mislukt:', err)
+    return new Response('Kon de clubs niet laden.', { status: 500 })
+  }
 }
 
 export async function POST(req: Request) {

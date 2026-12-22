@@ -41,7 +41,7 @@ export async function POST(req: Request) {
 
   const { data: existing } = await admin
     .from('club_lookup_competitions')
-    .select('id')
+    .select('id, name, country, level')
     .eq('client_id', clientId)
     .ilike('name', name.trim())
     .maybeSingle()
