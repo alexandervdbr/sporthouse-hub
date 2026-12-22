@@ -114,6 +114,7 @@ export default function ContentPlanner({
   const [togglingId, setTogglingId] = useState<string | null>(null)
   const [asanaGidInput, setAsanaGidInput] = useState('')
   const [savingGid, setSavingGid] = useState(false)
+  const [configError, setConfigError] = useState('')
   const [savedGid, setSavedGid] = useState(false)
   const [asanaProjects, setAsanaProjects] = useState<{ gid: string; name: string }[]>([])
   const [loadingProjects, setLoadingProjects] = useState(false)
@@ -334,6 +335,21 @@ export default function ContentPlanner({
     resetRows()
   }
 
+  // Elke wijziging in Config loopt hierlangs: alleen bij een geslaagd antwoord
+  // past het scherm zich aan.
+  async function sendConfigChange(url: string, method: string, body?: unknown): Promise<Response | null> {
+    setConfigError('')
+    try {
+      const res = await fetch(url, {
+        method,
+        ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      })
+      if (res.ok) return res
+    } catch { /* zelfde melding als een geweigerd verzoek */ }
+    setConfigError('Bewaren mislukt. Er is niets gewijzigd.')
+    return null
+  }
+
   // Config: members
   async function handleAddMember() {
     if (!selectedEmail) return
@@ -341,17 +357,13 @@ export default function ContentPlanner({
     if (!contact?.email) return
     setAddingMember(true)
     try {
-      const res = await fetch('/api/content-planner/members', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clientId,
-          contact_name: contact.name,
-          contact_email: contact.email,
-          roles: [selectedRole],
-        }),
+      const res = await sendConfigChange('/api/content-planner/members', 'POST', {
+        clientId,
+        contact_name: contact.name,
+        contact_email: contact.email,
+        roles: [selectedRole],
       })
-      if (res.ok) {
+      if (res) {
         const newMember = await res.json()
         setMembers(prev => [...prev, newMember])
         setSelectedEmail('')
@@ -364,7 +376,7 @@ export default function ContentPlanner({
   async function handleRemoveMember(id: string) {
     setRemovingId(id)
     try {
-      await fetch(`/api/content-planner/members?id=${id}`, { method: 'DELETE' })
+      if (!(await sendConfigChange(`/api/content-planner/members?id=${id}`, 'DELETE'))) return
       setMembers(prev => prev.filter(m => m.id !== id))
     } finally {
       setRemovingId(null)
@@ -382,12 +394,8 @@ export default function ContentPlanner({
 
     setTogglingId(member.id)
     try {
-      const res = await fetch('/api/content-planner/members', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: member.id, roles: newRoles }),
-      })
-      if (res.ok) {
+      const res = await sendConfigChange('/api/content-planner/members', 'PATCH', { id: member.id, roles: newRoles })
+      if (res) {
         const updated = await res.json()
         setMembers(prev => prev.map(m => m.id === member.id ? updated : m))
       }
@@ -401,16 +409,13 @@ export default function ContentPlanner({
     setSavingActivePm(true)
     try {
       const newEmail = config?.active_pm_email === email ? null : email
-      await fetch('/api/content-planner/config', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clientId,
-          asana_project_gid: config?.asana_project_gid ?? asanaGidInput.trim(),
-          asana_extra_project_gids: extraProjects,
-          active_pm_email: newEmail,
-        }),
+      const res = await sendConfigChange('/api/content-planner/config', 'PUT', {
+        clientId,
+        asana_project_gid: config?.asana_project_gid ?? asanaGidInput.trim(),
+        asana_extra_project_gids: extraProjects,
+        active_pm_email: newEmail,
       })
+      if (!res) return
       setConfig(prev => prev ? { ...prev, active_pm_email: newEmail } : prev)
     } finally {
       setSavingActivePm(false)
@@ -421,16 +426,13 @@ export default function ContentPlanner({
   async function handleSaveGid() {
     setSavingGid(true)
     try {
-      await fetch('/api/content-planner/config', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clientId,
-          asana_project_gid: asanaGidInput.trim(),
-          asana_extra_project_gids: extraProjects,
-          active_pm_email: config?.active_pm_email ?? null,
-        }),
+      const res = await sendConfigChange('/api/content-planner/config', 'PUT', {
+        clientId,
+        asana_project_gid: asanaGidInput.trim(),
+        asana_extra_project_gids: extraProjects,
+        active_pm_email: config?.active_pm_email ?? null,
       })
+      if (!res) return
       setConfig(prev => prev ? { ...prev, asana_project_gid: asanaGidInput.trim(), asana_extra_project_gids: extraProjects } : prev)
       setSavedGid(true)
       setTimeout(() => setSavedGid(false), 2200)
@@ -439,17 +441,14 @@ export default function ContentPlanner({
     }
   }
 
-  async function saveExtraProjects(updated: { gid: string; label: string }[]) {
-    await fetch('/api/content-planner/config', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        clientId,
-        asana_project_gid: config?.asana_project_gid ?? asanaGidInput.trim(),
-        asana_extra_project_gids: updated,
-        active_pm_email: config?.active_pm_email ?? null,
-      }),
+  async function saveExtraProjects(updated: { gid: string; label: string }[]): Promise<boolean> {
+    const res = await sendConfigChange('/api/content-planner/config', 'PUT', {
+      clientId,
+      asana_project_gid: config?.asana_project_gid ?? asanaGidInput.trim(),
+      asana_extra_project_gids: updated,
+      active_pm_email: config?.active_pm_email ?? null,
     })
+    return res !== null
   }
 
   async function handleAddExtraProject() {
@@ -463,7 +462,7 @@ export default function ContentPlanner({
     const updated = [...extraProjects, entry]
     setSavingExtra(true)
     try {
-      await saveExtraProjects(updated)
+      if (!(await saveExtraProjects(updated))) return
       setExtraProjects(updated)
       setNewProjectGid('')
       setNewProjectLabel('')
@@ -477,7 +476,7 @@ export default function ContentPlanner({
     setRemovingExtraIndex(index)
     try {
       const updated = extraProjects.filter((_, i) => i !== index)
-      await saveExtraProjects(updated)
+      if (!(await saveExtraProjects(updated))) return
       setExtraProjects(updated)
     } finally {
       setRemovingExtraIndex(null)
@@ -931,6 +930,7 @@ export default function ContentPlanner({
         {/* ── Config (admin only) ── */}
         {activeTab === 'config' && isAdmin && (
           <div className="space-y-8">
+            {configError && <p className="text-sm text-red-400">{configError}</p>}
 
             {/* Team members */}
             <div>

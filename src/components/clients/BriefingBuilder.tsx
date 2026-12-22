@@ -144,6 +144,7 @@ export default function BriefingBuilder({
   const [loadingProjects, setLoadingProjects] = useState(false)
   const [asanaGidInput, setAsanaGidInput] = useState('')
   const [savingGid, setSavingGid] = useState(false)
+  const [configError, setConfigError] = useState('')
   const [savedGid, setSavedGid] = useState(false)
   const [extraProjects, setExtraProjects] = useState<{ gid: string; label: string }[]>([])
   const [newProjectSelectedGid, setNewProjectSelectedGid] = useState('')
@@ -306,6 +307,21 @@ export default function BriefingBuilder({
     }
   }
 
+  // Elke wijziging in Config loopt hierlangs: alleen bij een geslaagd antwoord
+  // past het scherm zich aan.
+  async function sendConfigChange(url: string, method: string, body?: unknown): Promise<Response | null> {
+    setConfigError('')
+    try {
+      const res = await fetch(url, {
+        method,
+        ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      })
+      if (res.ok) return res
+    } catch { /* zelfde melding als een geweigerd verzoek */ }
+    setConfigError('Bewaren mislukt. Er is niets gewijzigd.')
+    return null
+  }
+
   // Config: members
   async function handleAddMember() {
     if (!selectedEmail) return
@@ -313,12 +329,8 @@ export default function BriefingBuilder({
     if (!contact?.email) return
     setAddingMember(true)
     try {
-      const res = await fetch('/api/briefing-builder/members', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId, contact_name: contact.name, contact_email: contact.email }),
-      })
-      if (res.ok) {
+      const res = await sendConfigChange('/api/briefing-builder/members', 'POST', { clientId, contact_name: contact.name, contact_email: contact.email })
+      if (res) {
         const newMember = await res.json()
         setMembers(prev => [...prev, newMember])
         setSelectedEmail('')
@@ -331,7 +343,7 @@ export default function BriefingBuilder({
   async function handleRemoveMember(id: string) {
     setRemovingId(id)
     try {
-      await fetch(`/api/briefing-builder/members?id=${id}`, { method: 'DELETE' })
+      if (!(await sendConfigChange(`/api/briefing-builder/members?id=${id}`, 'DELETE'))) return
       setMembers(prev => prev.filter(m => m.id !== id))
     } finally {
       setRemovingId(null)
@@ -342,11 +354,8 @@ export default function BriefingBuilder({
   async function handleSaveGid() {
     setSavingGid(true)
     try {
-      await fetch('/api/briefing-builder/config', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId, asana_project_gid: asanaGidInput.trim(), asana_extra_project_gids: extraProjects }),
-      })
+      const res = await sendConfigChange('/api/briefing-builder/config', 'PUT', { clientId, asana_project_gid: asanaGidInput.trim(), asana_extra_project_gids: extraProjects })
+      if (!res) return
       setConfig(prev => prev ? { ...prev, asana_project_gid: asanaGidInput.trim(), asana_extra_project_gids: extraProjects } : prev)
       setSavedGid(true)
       setTimeout(() => setSavedGid(false), 2200)
@@ -355,16 +364,13 @@ export default function BriefingBuilder({
     }
   }
 
-  async function saveExtraProjects(updated: { gid: string; label: string }[]) {
-    await fetch('/api/briefing-builder/config', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        clientId,
-        asana_project_gid: config?.asana_project_gid ?? asanaGidInput.trim(),
-        asana_extra_project_gids: updated,
-      }),
+  async function saveExtraProjects(updated: { gid: string; label: string }[]): Promise<boolean> {
+    const res = await sendConfigChange('/api/briefing-builder/config', 'PUT', {
+      clientId,
+      asana_project_gid: config?.asana_project_gid ?? asanaGidInput.trim(),
+      asana_extra_project_gids: updated,
     })
+    return res !== null
   }
 
   async function handleAddExtraProject() {
@@ -375,7 +381,7 @@ export default function BriefingBuilder({
     const updated = [...extraProjects, entry]
     setSavingExtra(true)
     try {
-      await saveExtraProjects(updated)
+      if (!(await saveExtraProjects(updated))) return
       setExtraProjects(updated)
       setNewProjectGid('')
       setNewProjectLabel('')
@@ -389,7 +395,7 @@ export default function BriefingBuilder({
     setRemovingExtraIndex(index)
     try {
       const updated = extraProjects.filter((_, i) => i !== index)
-      await saveExtraProjects(updated)
+      if (!(await saveExtraProjects(updated))) return
       setExtraProjects(updated)
     } finally {
       setRemovingExtraIndex(null)
@@ -748,6 +754,7 @@ export default function BriefingBuilder({
         {/* ── Config ── */}
         {activeTab === 'config' && isAdmin && (
           <div className="space-y-8">
+            {configError && <p className="text-sm text-red-400">{configError}</p>}
 
             {/* Team members */}
             <div>
