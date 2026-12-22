@@ -5,6 +5,7 @@ import { DUTCH_DAYS, DUTCH_MONTHS } from '@/lib/planning-config'
 import { downloadFile } from '@/lib/drive-storage'
 import { formatKennisbank } from '@/lib/kennisbank-questions'
 import { fetchAllRows } from '@/lib/planning-paginate'
+import { gearContext } from '@/lib/gear/ai-context'
 
 export const maxDuration = 300
 import { hasClientAccess } from '@/lib/auth-permissions'
@@ -161,51 +162,6 @@ function formatPlanning(
   return lines.join('\n')
 }
 
-// ─── Equipment formatter ──────────────────────────────────────────────────────
-
-function formatEquipment(
-  equipment: { id: string; name: string; category: string }[],
-  reservations: { equipment_id: string; date: string; reserved_by: string; project: string | null }[],
-  year: number,
-  month: number,
-): string {
-  if (equipment.length === 0) return '(Geen materiaal gevonden.)'
-
-  const resByEquip: Record<string, { date: string; reserved_by: string; project: string | null }[]> = {}
-  for (const r of reservations) {
-    if (!resByEquip[r.equipment_id]) resByEquip[r.equipment_id] = []
-    resByEquip[r.equipment_id].push(r)
-  }
-
-  const lines: string[] = [`### ${DUTCH_MONTHS[month - 1]} ${year}`]
-
-  const byCategory: Record<string, typeof equipment> = {}
-  for (const item of equipment) {
-    if (!byCategory[item.category]) byCategory[item.category] = []
-    byCategory[item.category].push(item)
-  }
-
-  for (const [cat, items] of Object.entries(byCategory)) {
-    lines.push(`**${cat}**`)
-    for (const item of items) {
-      const res = resByEquip[item.id] ?? []
-      if (res.length === 0) {
-        lines.push(`  ${item.name}: volledig vrij`)
-      } else {
-        const resParts = res
-          .sort((a, b) => a.date.localeCompare(b.date))
-          .map(r => {
-            const d = new Date(r.date + 'T12:00')
-            const label = `${d.getDate()} ${DUTCH_MONTHS[d.getMonth()]}`
-            return `${label} door ${r.reserved_by}${r.project ? ` (${r.project})` : ''}`
-          })
-        lines.push(`  ${item.name}: bezet op ${resParts.join('; ')}`)
-      }
-    }
-  }
-  return lines.join('\n')
-}
-
 // ─── POST ─────────────────────────────────────────────────────────────────────
 
 export async function POST(request: NextRequest) {
@@ -236,9 +192,7 @@ export async function POST(request: NextRequest) {
     planningCur,
     planningNxt,
     roster,
-    { data: equipmentList },
-    { data: resCur },
-    { data: resNxt },
+    materiaalBlock,
     { data: dayProjCur },
     { data: dayProjNxt },
   ] = await Promise.all([
@@ -251,12 +205,7 @@ export async function POST(request: NextRequest) {
     fetchPlanningMonth(supabase, curY, curM),
     fetchPlanningMonth(supabase, nxt.year, nxt.month),
     fetchRoster(),
-    // TODO(#237): leest nog de oude, bevroren materiaaltabellen (equipment,
-    // equipment_reservations, day_projects). Omzetten naar gear_*:
-    // https://github.com/alexandervdbr/sporthouse-hub/issues/237
-    supabase.from('equipment').select('id, name, category').order('category').order('name'),
-    supabase.from('equipment_reservations').select('equipment_id, date, reserved_by, project').gte('date', cur.start).lte('date', cur.end),
-    supabase.from('equipment_reservations').select('equipment_id, date, reserved_by, project').gte('date', next.start).lte('date', next.end),
+    gearContext(supabase, cur.start, next.end),
     supabase.from('day_projects').select('date, project_name').gte('date', cur.start).lte('date', cur.end),
     supabase.from('day_projects').select('date, project_name').gte('date', next.start).lte('date', next.end),
   ])
@@ -333,12 +282,6 @@ export async function POST(request: NextRequest) {
     formatPlanning(planningNxt, dayProjNxt ?? [], nxt.year, nxt.month, roster),
   ].join('\n\n')
 
-  // ── Build materiaal context ────────────────────────────────────────────────
-  const materiaalBlock = [
-    formatEquipment(equipmentList ?? [], resCur ?? [], curY, curM),
-    formatEquipment(equipmentList ?? [], resNxt ?? [], nxt.year, nxt.month),
-  ].join('\n\n')
-
   // ── Build team overview ────────────────────────────────────────────────────
   const teamBlock = roster.length > 0
     ? roster.map(d => `- **${d.name}**: ${d.people.map(p => p.name).join(', ')}`).join('\n')
@@ -394,7 +337,10 @@ OPMAAK:
 - Schrijf helder en direct, zonder onnodige omhaal`
 
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
-  const contextMessages = messages.slice(-30) as Anthropic.MessageParam[]
+  // Een gesprek moet met een vraag beginnen, en na het inkorten staat er soms
+  // een antwoord vooraan.
+  const recent = messages.slice(-30) as Anthropic.MessageParam[]
+  const contextMessages = recent.slice(Math.max(0, recent.findIndex(m => m.role === 'user')))
 
   const stream = anthropic.messages.stream({
     model: 'claude-sonnet-4-6',
