@@ -1472,7 +1472,10 @@ export default function PlanningApp() {
             }`}
             style={tab === t ? { borderColor: '#3A913F' } : undefined}
           >
-            {t === 'mijn' ? 'Mijn maand' : t === 'team' ? 'Team' : t === 'verlof' ? 'Verlof' : 'Statistieken'}
+            {t === 'mijn' ? 'Mijn maand' : t === 'team' ? 'Team' : t === 'verlof'
+              // Op gsm zonder achtervoegsel: anders passen de tabs niet naast elkaar.
+              ? <>Verlof<span className="hidden sm:inline"> (Lange Termijn)</span></>
+              : 'Statistieken'}
           </button>
         ))}
       </div>
