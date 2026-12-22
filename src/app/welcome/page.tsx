@@ -3,7 +3,6 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { Client } from '@/types/database'
 import { getLogo } from '@/lib/logos'
-import { CHAT_ENABLED } from '@/lib/features'
 import {
   Sparkles, Users, Building2, Mic2, Dumbbell,
   Wrench, Clock, MessageCircle, ArrowRight, BookOpen,
@@ -118,8 +117,8 @@ export default async function WelcomePage() {
           Welkom stagiair!
         </h1>
         <p className="text-zinc-400 text-base leading-relaxed max-w-xl">
-          Fijn dat je er bent. Deze pagina vertelt je alles wat je moet weten om vlot van start te gaan bij Sporthouse.
-          Neem er rustig de tijd voor.
+          Fijn dat je er bent! Hier lees je wie we zijn, voor wie we werken en welke tools je nodig hebt
+          om vlot te starten. Neem er rustig je tijd voor.
         </p>
       </div>
 
@@ -131,16 +130,16 @@ export default async function WelcomePage() {
           <div className="space-y-3 text-sm text-zinc-400 leading-relaxed">
             <p>
               <span className="text-zinc-200 font-medium">SporthouseGroup</span> is een sportmarketingbureau
-              dat merken en sporters verbindt. We werken voor een brede waaier aan klanten — van grote merken
-              en professionele sportclubs tot individuele atleten en podcastproducties.
+              dat merken en sporters samenbrengt. We werken voor grote merken, professionele sportclubs,
+              individuele atleten en podcasts.
             </p>
             <p>
-              Ons team combineert creativiteit met strategie: van contentcreatie en social media tot
+              In ons team gaan creativiteit en strategie hand in hand: van content en social media tot
               evenementen, communicatie en branding. Geen dag is hetzelfde.
             </p>
             <p>
-              Sporthouse Hub — de tool die je nu gebruikt — is ons intern platform waar alles samenkomt:
-              klantendossiers, planning, materiaal, projectopvolging en meer.
+              Je zit nu in Sporthouse Hub, ons eigen platform. Hier vind je alles op één plek:
+              klantendossiers, planning, materiaal, poolwagens en meer.
             </p>
           </div>
         </Card>
@@ -150,10 +149,10 @@ export default async function WelcomePage() {
           <SectionHeader icon={Dumbbell} title="Wat we doen" color="#3b82f6" />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             {[
-              { title: 'Contentcreatie', desc: 'Foto, video, graphics en social media content voor klanten en atleten.' },
-              { title: 'Sportmarketing', desc: 'Strategische communicatie en branding rond sport en sporters.' },
-              { title: 'Evenementen', desc: 'Opmaak en coördinatie van sportevenementen en activaties.' },
-              { title: 'Podcast & media', desc: 'Productie van sportpodcasts via het Friends of Sports netwerk.' },
+              { title: 'Contentcreatie', desc: 'We maken foto’s, video’s, graphics en social posts die klanten en atleten in beeld brengen.' },
+              { title: 'Sportmarketing', desc: 'We bouwen sterke merken rond sport en sporters, met een doordachte strategie en heldere communicatie.' },
+              { title: 'Evenementen', desc: 'We bedenken en coördineren sportevenementen en activaties, van het eerste idee tot de dag zelf.' },
+              { title: 'Podcast & media', desc: 'We produceren sportpodcasts binnen ons eigen netwerk, Friends of Sports.' },
             ].map(({ title, desc }) => (
               <div key={title} className="p-3.5 rounded-xl"
                 style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
@@ -169,7 +168,7 @@ export default async function WelcomePage() {
           <Card>
             <SectionHeader icon={Building2} title={`Onze klanten (${klanten.length})`} color="#3A913F" />
             <p className="text-xs text-zinc-500 mb-4">
-              Klik op een klant om het dossier te bekijken met bestanden, documenten en meer.
+              Klik op een klant om het dossier te openen, met bestanden, tools en meer.
             </p>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
               {klanten.map(c => <ClientPill key={c.id} client={c} />)}
@@ -201,10 +200,13 @@ export default async function WelcomePage() {
         <Card>
           <SectionHeader icon={Wrench} title="Tools die we gebruiken" color="#f59e0b" />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <ToolTag label="Sporthouse Hub" sub="Dit platform — planning, klanten, materiaal, chat." />
-            <ToolTag label="Kinopio" sub="Ons visueel inspiratiebord voor ideeën en moodboards." />
-            <ToolTag label="Google Workspace" sub="Mail, Drive, Docs en Sheets voor dagelijkse communicatie." />
-            <ToolTag label="WhatsApp" sub="Snel intern overleg en updates met het team." />
+            <ToolTag label="Sporthouse Hub" sub="Dit platform: klanten, planning, materiaal, poolwagens en team." />
+            <ToolTag label="Asana" sub="Hier plannen we onze taken in. Ook jij krijgt toegang." />
+            <ToolTag label="Mijn gedacht!" sub="Onze verzameling Instagram-posts en reels, voor als je inspiratie zoekt. Je vindt ze in de Hub." />
+            <ToolTag label="Pré-assist" sub="Hier dien je content en inspiratie in voor de volgende sessie. Ook in de Hub." />
+            <ToolTag label="Google Workspace" sub="Mail, Drive, Docs en Sheets voor het dagelijkse werk." />
+            <ToolTag label="Google Photos" sub="Onze foto’s, met een snelkoppeling in het menu van de Hub." />
+            <ToolTag label="WhatsApp" sub="Voor snel overleg en updates met het team." />
           </div>
         </Card>
 
@@ -214,15 +216,15 @@ export default async function WelcomePage() {
           <div className="space-y-4 text-sm text-zinc-400 leading-relaxed">
             <div>
               <p className="text-zinc-200 font-medium mb-1">Werkuren</p>
-              <p>Standaard kantooruren, maar flexibiliteit is de norm bij ons. Bespreek je uren met je begeleider.</p>
+              <p>We volgen de gewone kantooruren, maar gaan er flexibel mee om. Spreek je uren af met je begeleider.</p>
             </div>
             <div>
               <p className="text-zinc-200 font-medium mb-1">Vragen?</p>
-              <p>Wacht niet te lang. Stel je vraag aan je begeleider of gooi een berichtje in de chat van Sporthouse Hub.</p>
+              <p>Blijf er niet mee zitten. Spreek je begeleider aan of stuur een berichtje via WhatsApp.</p>
             </div>
             <div>
               <p className="text-zinc-200 font-medium mb-1">Initiatief</p>
-              <p>We waarderen mensen die zelf nadenken en ideeën aandragen. Kom gerust met voorstellen — niets is te gek.</p>
+              <p>We houden van mensen die meedenken. Heb je een idee? Kom ermee af, niets is te gek.</p>
             </div>
           </div>
         </Card>
@@ -232,17 +234,7 @@ export default async function WelcomePage() {
           style={{ background: 'linear-gradient(135deg, #3A913F12 0%, transparent 100%)', border: '1px solid #3A913F25' }}>
           <MessageCircle size={18} style={{ color: '#3A913F' }} className="flex-shrink-0" />
           <p className="text-sm text-zinc-400">
-            Nog vragen of iets onduidelijk?{' '}
-            {CHAT_ENABLED ? (
-              <>
-                <Link href="/chat" className="font-medium hover:underline" style={{ color: '#3A913F' }}>
-                  Open de chat
-                </Link>{' '}
-                of spreek je begeleider aan.
-              </>
-            ) : (
-              <>Spreek je begeleider aan.</>
-            )}
+            Nog vragen of is iets onduidelijk? Spreek je begeleider aan of stuur een berichtje via WhatsApp.
           </p>
         </div>
 
