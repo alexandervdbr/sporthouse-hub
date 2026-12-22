@@ -4,6 +4,7 @@ import { filterClientsForUser } from '@/lib/filter-clients'
 import { isAdminUser, hasSection } from '@/lib/auth-permissions'
 import DashboardFavorites from '@/components/dashboard/DashboardFavorites'
 import { ClientCard, type ClientWithDocs } from '@/components/dashboard/ClientCard'
+import { toOverridesByClient } from '@/lib/client-tools'
 
 // ─── Stat card ────────────────────────────────────────────────────────────────
 
@@ -99,10 +100,14 @@ function Section({
 export default async function DashboardPage() {
   const supabase = await createClient()
 
-  const [{ data: clients }, { data: { user } }] = await Promise.all([
+  const [{ data: clients }, { data: { user } }, { data: toolRows }] = await Promise.all([
     supabase.from('clients').select('*, files(count)').order('name'),
     supabase.auth.getUser(),
+    // Tools per klant: alleen afwijkingen van de standaard, dus een handvol
+    // rijen. Nodig om een favoriete tool die is uitgezet te verbergen.
+    supabase.from('client_tools').select('client_id, tool_id, enabled'),
   ])
+  const toolOverrides = toOverridesByClient(toolRows)
 
   const allRaw = (clients as ClientWithDocs[]) || []
   const all = filterClientsForUser(allRaw, user) as ClientWithDocs[]
@@ -157,6 +162,7 @@ export default async function DashboardPage() {
         canSeeWelkom={canSeeWelkom}
         canSeeFinancien={canSeeFinancien}
         canSeeAdministratie={canSeeAdministratie}
+        toolOverrides={toolOverrides}
       />
 
       <div data-tour="stat-cards" className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-12">

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { requireClientTool } from '@/lib/client-tools-server'
 import { notFound } from 'next/navigation'
 import ContentCalendar from '@/components/calendar/ContentCalendar'
 import { isAdminUser } from '@/lib/auth-permissions'
@@ -12,11 +13,12 @@ export default async function CalendarPage({ params }: Props) {
   const supabase = await createClient()
 
   const [{ data: client }, { data: { user } }] = await Promise.all([
-    supabase.from('clients').select('id, name').eq('id', id).single(),
+    supabase.from('clients').select('id, name, category').eq('id', id).single(),
     supabase.auth.getUser(),
   ])
 
   if (!client) notFound()
+  await requireClientTool(supabase, client, 'calendar')
 
   const isAdmin = isAdminUser(user)
   const permsObj = user?.app_metadata?.permissions ?? null

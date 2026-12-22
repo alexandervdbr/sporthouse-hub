@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { requireClientTool } from '@/lib/client-tools-server'
 import { notFound } from 'next/navigation'
 import SnippetsTool from '@/components/clients/SnippetsTool'
 
@@ -16,7 +17,8 @@ export default async function SnippetsPage({ params }: Props) {
     .eq('id', id)
     .single()
 
-  if (!client || client.category !== 'podcast') notFound()
+  if (!client) notFound()
+  await requireClientTool(supabase, client, 'snippets')
 
   return (
     <div className="h-full overflow-y-auto">

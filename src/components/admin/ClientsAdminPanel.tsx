@@ -3,6 +3,8 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { Building2, Plus, Search, Pencil, Trash2, Loader2, X, Check, AlertTriangle, Upload } from 'lucide-react'
 import { getLogo } from '@/lib/logos'
+import ClientToolToggles from '@/components/clients/ClientToolToggles'
+import type { ToolClient } from '@/lib/client-tools'
 
 interface AdminClient {
   id: string
@@ -233,6 +235,19 @@ function ClientFormModal({ initial, onClose, onSaved }: {
             className="w-full px-3 py-2 bg-zinc-800 border border-zinc-700 rounded-lg text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600 transition-colors resize-none"
           />
         </div>
+
+        {initial ? (
+          <div className="pt-1">
+            <label className="block text-xs text-zinc-500 mb-0.5">Tools</label>
+            <p className="text-[11px] text-zinc-600 mb-2">Een schakelaar wordt meteen opgeslagen, los van de knop hieronder.</p>
+            <ClientToolToggles
+              clientId={initial.id}
+              client={{ name: initial.name, category: initial.category as ToolClient['category'] }}
+            />
+          </div>
+        ) : (
+          <p className="text-[11px] text-zinc-600">Tools kies je nadat de klant is aangemaakt. Tot dan krijgt hij de standaardtools.</p>
+        )}
 
         </div>
 

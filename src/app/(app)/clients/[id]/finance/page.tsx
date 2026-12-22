@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { requireClientTool } from '@/lib/client-tools-server'
 import { notFound, redirect } from 'next/navigation'
 import FileManager from '@/components/clients/FileManager'
 import { isAdminUser } from '@/lib/auth-permissions'
@@ -12,12 +13,12 @@ export default async function FinancePage({ params }: Props) {
   const supabase = await createClient()
 
   const [{ data: client }, { data: { user } }] = await Promise.all([
-    supabase.from('clients').select('name').eq('id', id).single(),
+    supabase.from('clients').select('name, id, category').eq('id', id).single(),
     supabase.auth.getUser(),
   ])
 
   if (!client) notFound()
-  if (client.name !== 'Sporthouse') redirect(`/clients/${id}`)
+  await requireClientTool(supabase, client, 'finance')
 
   const sections: string[] = user?.app_metadata?.permissions?.sections ?? []
   const isAdmin = isAdminUser(user)

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { requireClientTool } from '@/lib/client-tools-server'
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Meeting } from '@/types/database'
@@ -15,11 +16,12 @@ export default async function ClientMeetingsPage({ params }: Props) {
   const supabase = await createClient()
 
   const [{ data: client }, { data: { user } }] = await Promise.all([
-    supabase.from('clients').select('id, name').eq('id', id).single(),
+    supabase.from('clients').select('id, name, category').eq('id', id).single(),
     supabase.auth.getUser(),
   ])
 
   if (!client) notFound()
+  await requireClientTool(supabase, client, 'meetings')
 
   const isAdmin  = isAdminUser(user)
   const permsObj = user?.app_metadata?.permissions ?? null

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { requireClientTool } from '@/lib/client-tools-server'
 import { notFound } from 'next/navigation'
 import { Post } from '@/types/database'
 import LiveShiftEditor from '@/components/liveshift/LiveShiftEditor'
@@ -12,12 +13,13 @@ export default async function LiveShiftPage({ params }: Props) {
   const supabase = await createClient()
 
   const [{ data: client }, { data: { user } }, { data: posts }] = await Promise.all([
-    supabase.from('clients').select('id, name').eq('id', id).single(),
+    supabase.from('clients').select('id, name, category').eq('id', id).single(),
     supabase.auth.getUser(),
     supabase.from('posts').select('*').eq('client_id', id).order('created_at', { ascending: false }).limit(24),
   ])
 
   if (!client) notFound()
+  await requireClientTool(supabase, client, 'liveshift')
 
   return (
     <div className="h-full overflow-y-auto">

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { requireClientTool } from '@/lib/client-tools-server'
 import { notFound } from 'next/navigation'
 import ExpertChat from '@/components/expert/ExpertChat'
 
@@ -12,11 +13,12 @@ export default async function ExpertPage({ params }: Props) {
 
   const { data: client } = await supabase
     .from('clients')
-    .select('id, name, logo_url')
+    .select('id, name, logo_url, category')
     .eq('id', id)
     .single()
 
   if (!client) notFound()
+  await requireClientTool(supabase, client, 'expert')
 
   return (
     <div className="h-full flex flex-col overflow-hidden">

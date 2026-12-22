@@ -5,6 +5,8 @@ import { ArrowRight } from 'lucide-react'
 import { isAdminUser } from '@/lib/auth-permissions'
 import { getAvailableTools } from '@/lib/client-tools'
 import ToolFavoriteToggle from '@/components/clients/ToolFavoriteToggle'
+import ManageClientToolsButton from '@/components/clients/ManageClientToolsButton'
+import { loadToolOverrides } from '@/lib/client-tools-server'
 
 interface Props {
   params: Promise<{ id: string }>
@@ -14,9 +16,10 @@ export default async function ClientToolsPage({ params }: Props) {
   const { id } = await params
   const supabase = await createClient()
 
-  const [{ data: client }, { data: { user } }] = await Promise.all([
+  const [{ data: client }, { data: { user } }, overrides] = await Promise.all([
     supabase.from('clients').select('*').eq('id', id).single(),
     supabase.auth.getUser(),
+    loadToolOverrides(supabase, id),
   ])
 
   if (!client) notFound()
@@ -28,15 +31,30 @@ export default async function ClientToolsPage({ params }: Props) {
   const canSeeFinancien = isAdmin || sections.includes('financien_bekijken') || sections.includes('financien_beheren')
   const canSeeAdministratie = isAdmin || sections.includes('administratie_bekijken') || sections.includes('administratie_beheren')
 
-  const available = getAvailableTools(client, { isAdmin, canSeeWelkom, canSeeFinancien, canSeeAdministratie })
+  const available = getAvailableTools(client, { isAdmin, canSeeWelkom, canSeeFinancien, canSeeAdministratie }, overrides)
 
   return (
     <div className="h-full overflow-y-auto">
       <div className="p-4 sm:p-8 max-w-5xl mx-auto">
-        <div data-tour="tools-header" className="mb-8">
-          <h2 className="text-base font-semibold text-white mb-1">Tools</h2>
-          <p className="text-sm text-zinc-300">Kies een tool om te openen voor {client.name}.</p>
+        <div data-tour="tools-header" className="mb-8 flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-base font-semibold text-white mb-1">Tools</h2>
+            <p className="text-sm text-zinc-300">Kies een tool om te openen voor {client.name}.</p>
+          </div>
+          {isAdmin && (
+            <ManageClientToolsButton
+              clientId={id}
+              client={{ name: client.name, category: client.category }}
+              overrides={overrides}
+            />
+          )}
         </div>
+
+        {available.length === 0 && (
+          <p className="text-sm text-zinc-500">
+            Er staan nog geen tools aan voor {client.name}.{isAdmin && ' Zet ze aan via "Tools beheren".'}
+          </p>
+        )}
 
         {/* Available tools */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

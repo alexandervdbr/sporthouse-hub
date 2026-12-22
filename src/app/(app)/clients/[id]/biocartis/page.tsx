@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { requireClientTool } from '@/lib/client-tools-server'
 import { notFound } from 'next/navigation'
 import BiocartisChat from '@/components/clients/BiocartisChat'
 
@@ -12,11 +13,12 @@ export default async function BiocartisPage({ params }: Props) {
 
   const { data: client } = await supabase
     .from('clients')
-    .select('id, name')
+    .select('id, name, category')
     .eq('id', id)
     .single()
 
-  if (!client || client.name !== 'Sporthouse') notFound()
+  if (!client) notFound()
+  await requireClientTool(supabase, client, 'biocartis')
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
