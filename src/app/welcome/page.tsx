@@ -1,33 +1,32 @@
-import { createClient } from '@/lib/supabase/server'
+import { createClient, createAdminClient } from '@/lib/supabase/server'
+import { hasOpenSection } from '@/lib/auth-permissions'
+import { redirect } from 'next/navigation'
 import Image from 'next/image'
-import Link from 'next/link'
 import { Client } from '@/types/database'
 import { getLogo } from '@/lib/logos'
 import {
   Sparkles, Users, Building2, Mic2, Dumbbell,
-  Wrench, Clock, MessageCircle, ArrowRight, BookOpen,
+  Wrench, Clock, MessageCircle, BookOpen,
 } from 'lucide-react'
 
 // ─── Client pill ─────────────────────────────────────────────────────────────
 
-function ClientPill({ client }: { client: Client }) {
+type ClientSummary = Pick<Client, 'id' | 'name' | 'logo_url' | 'color' | 'category'>
+
+// Bewust geen link: niet iedereen heeft toegang tot elke klant.
+function ClientPill({ client }: { client: ClientSummary }) {
   const logo = getLogo(client.name, client.logo_url)
   const color = client.color || '#52525b'
   return (
-    <Link
-      href={`/clients/${client.id}`}
-      className="group flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all duration-200 overflow-hidden relative"
+    <div
+      className="flex items-center gap-2.5 px-3 py-2 rounded-xl overflow-hidden relative"
       style={{
         background: 'rgba(24,24,24,0.97)',
         border: '1px solid rgba(255,255,255,0.09)',
       }}
     >
       <div
-        className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-        style={{ background: `radial-gradient(ellipse 80% 80% at 0% 50%, ${color}12 0%, transparent 70%)` }}
-      />
-      <div
-        className="absolute left-0 top-[20%] bottom-[20%] w-[2px] rounded-full opacity-60 group-hover:opacity-100 transition-opacity"
+        className="absolute left-0 top-[20%] bottom-[20%] w-[2px] rounded-full opacity-60"
         style={{ backgroundColor: color }}
       />
       {logo ? (
@@ -37,9 +36,8 @@ function ClientPill({ client }: { client: Client }) {
         <div className="w-[18px] h-[18px] rounded flex-shrink-0 relative"
           style={{ backgroundColor: `${color}20`, border: `1px solid ${color}30` }} />
       )}
-      <span className="relative text-sm text-zinc-300 group-hover:text-white transition-colors truncate">{client.name}</span>
-      <ArrowRight size={11} className="ml-auto text-zinc-700 group-hover:text-zinc-400 transition-colors flex-shrink-0 relative" />
-    </Link>
+      <span className="relative text-sm text-zinc-300 truncate">{client.name}</span>
+    </div>
   )
 }
 
@@ -89,8 +87,20 @@ function ToolTag({ label, sub }: { label: string; sub: string }) {
 
 export default async function WelcomePage() {
   const supabase = await createClient()
-  const { data: clients } = await supabase.from('clients').select('*').order('name')
-  const all = (clients as Client[]) || []
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+  // Zelfde voorwaarde als de tegel "Welkom stagiair".
+  if (!hasOpenSection(user, 'welkom_stagiair')) redirect('/dashboard')
+
+  // Via de admin-client, want RLS toont alleen klanten waar je toegang toe
+  // hebt en dit overzicht is voor iedereen volledig. Daarom enkel deze velden.
+  const { data: clients, error } = await createAdminClient()
+    .from('clients')
+    .select('id, name, logo_url, color, category')
+    .in('category', ['klant', 'atleet', 'podcast'])
+    .order('name')
+  if (error) console.error('Klantenoverzicht op /welcome mislukt:', error.message)
+  const all = (clients as ClientSummary[] | null) ?? []
 
   const klanten  = all.filter(c => c.category === 'klant')
   const atleten  = all.filter(c => c.category === 'atleet')
@@ -167,9 +177,6 @@ export default async function WelcomePage() {
         {klanten.length > 0 && (
           <Card>
             <SectionHeader icon={Building2} title={`Onze klanten (${klanten.length})`} color="#3A913F" />
-            <p className="text-xs text-zinc-500 mb-4">
-              Klik op een klant om het dossier te openen, met bestanden, tools en meer.
-            </p>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
               {klanten.map(c => <ClientPill key={c.id} client={c} />)}
             </div>
@@ -215,11 +222,11 @@ export default async function WelcomePage() {
           <div className="space-y-4 text-sm text-zinc-400 leading-relaxed">
             <div>
               <p className="text-zinc-200 font-medium mb-1">Werkuren</p>
-              <p>We volgen de gewone kantooruren, maar gaan er flexibel mee om. Spreek je uren af met je begeleider.</p>
+              <p>We volgen de gewone kantooruren, maar gaan er flexibel mee om. Spreek je uren af met je contactpersoon.</p>
             </div>
             <div>
               <p className="text-zinc-200 font-medium mb-1">Vragen?</p>
-              <p>Blijf er niet mee zitten. Spreek je begeleider aan of stuur een berichtje via WhatsApp.</p>
+              <p>Blijf er niet mee zitten. Spreek je contactpersoon aan of stuur een berichtje via WhatsApp.</p>
             </div>
             <div>
               <p className="text-zinc-200 font-medium mb-1">Initiatief</p>
@@ -233,7 +240,7 @@ export default async function WelcomePage() {
           style={{ background: 'linear-gradient(135deg, #3A913F12 0%, transparent 100%)', border: '1px solid #3A913F25' }}>
           <MessageCircle size={18} style={{ color: '#3A913F' }} className="flex-shrink-0" />
           <p className="text-sm text-zinc-400">
-            Nog vragen of is iets onduidelijk? Spreek je begeleider aan of stuur een berichtje via WhatsApp.
+            Nog vragen of is iets onduidelijk? Spreek je contactpersoon aan of stuur een berichtje via WhatsApp.
           </p>
         </div>
 
