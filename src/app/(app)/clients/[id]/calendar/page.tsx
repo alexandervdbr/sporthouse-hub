@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireClientTool } from '@/lib/client-tools-server'
 import { notFound } from 'next/navigation'
 import ContentCalendar from '@/components/calendar/ContentCalendar'
-import { isAdminUser } from '@/lib/auth-permissions'
+import { hasSection } from '@/lib/auth-permissions'
 
 interface Props {
   params: Promise<{ id: string }>
@@ -20,11 +20,9 @@ export default async function CalendarPage({ params }: Props) {
   if (!client) notFound()
   await requireClientTool(supabase, client, 'calendar')
 
-  const isAdmin = isAdminUser(user)
-  const permsObj = user?.app_metadata?.permissions ?? null
-  const sections: string[] = permsObj?.sections ?? []
-  const canAdd    = isAdmin || permsObj === null || sections.includes('contentkalender_toevoegen')
-  const canDelete = isAdmin || permsObj === null || sections.includes('contentkalender_verwijderen')
+  // Dezelfde controle als de API, anders toont de pagina knoppen die niets doen.
+  const canAdd    = hasSection(user, 'contentkalender_toevoegen')
+  const canDelete = hasSection(user, 'contentkalender_verwijderen')
 
   return (
     <div className="h-full overflow-y-auto">
