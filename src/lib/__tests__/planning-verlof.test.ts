@@ -11,9 +11,9 @@ const reeks = (y: number, m: number, van: number, tot: number, extra: Partial<Ve
 const labels = (rows: VerlofRij[]) => periodes(verlofDagen(rows)).map(periodeLabel)
 
 describe('verlofDagen', () => {
-  it('neemt verlof en recup, hoofdletterongevoelig, en niets anders', () => {
-    const uit = verlofDagen([rij(2027, 1, 4), rij(2027, 1, 5, { value: 'Recup' }), rij(2027, 1, 6, { value: 'ZIEK' }), rij(2027, 1, 7, { value: 'PS' })])
-    expect(uit.map(d => d.status)).toEqual(['VERLOF', 'RECUP'])
+  it('neemt verlof, recup en feestdag, hoofdletterongevoelig, en niets anders', () => {
+    const uit = verlofDagen([rij(2027, 1, 4), rij(2027, 1, 5, { value: 'Recup' }), rij(2027, 1, 6, { value: 'ZIEK' }), rij(2027, 1, 7, { value: 'PS' }), rij(2027, 1, 8, { value: 'Feestdag' })])
+    expect(uit.map(d => d.status)).toEqual(['VERLOF', 'RECUP', 'FEESTDAG'])
   })
 
   it('herkent welke helft iemand weg is', () => {

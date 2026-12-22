@@ -6,7 +6,7 @@ import { splitThuis } from './planning-status'
 
 // Ziek staat er bewust niet bij: dat plan je niet, en het hoort niet in een
 // overzicht dat iedereen met de planning ziet.
-export const VERLOF_STATUSSEN = ['VERLOF', 'RECUP']
+export const VERLOF_STATUSSEN = ['VERLOF', 'RECUP', 'FEESTDAG']
 
 export interface Maand { year: number; month: number }
 

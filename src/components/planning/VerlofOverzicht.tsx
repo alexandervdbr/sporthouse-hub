@@ -18,7 +18,7 @@ import VerlofTijdlijn, { drukteKleur, periodeTitel } from './VerlofTijdlijn'
 // eigen wijziging in de planning haalt sowieso opnieuw op (zie wijzigingen).
 const VERS_MS = 60_000
 
-const KLEUR_TERUGVAL: Record<string, string> = { VERLOF: '#be185d', RECUP: '#7c3aed' }
+const KLEUR_TERUGVAL: Record<string, string> = { VERLOF: '#be185d', RECUP: '#7c3aed', FEESTDAG: '#52525b' }
 
 function maandNaam(m: Maand) {
   return `${DUTCH_MONTHS[m.month - 1]} ${m.year}`
