@@ -129,7 +129,7 @@ export default async function WelcomePage() {
           <SectionHeader icon={BookOpen} title="Over Sporthouse" color="#3A913F" />
           <div className="space-y-3 text-sm text-zinc-400 leading-relaxed">
             <p>
-              <span className="text-zinc-200 font-medium">SporthouseGroup</span> is een sportmarketingbureau
+              <span className="text-zinc-200 font-medium">Sporthouse</span> is een sportmarketingbureau
               dat merken en sporters samenbrengt. We werken voor grote merken, professionele sportclubs,
               individuele atleten en podcasts.
             </p>
