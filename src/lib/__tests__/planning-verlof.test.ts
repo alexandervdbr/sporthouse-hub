@@ -41,6 +41,14 @@ describe('periodes', () => {
     expect(labels([...reeks(2026, 12, 28, 31), rij(2027, 1, 1)])).toEqual(['28 dec – 1 jan'])
   })
 
+  it('laat een feestdag midden in verlof de periode niet breken', () => {
+    const f = (d: number) => rij(2026, 12, d, { value: 'FEESTDAG' })
+    expect(labels([rij(2026, 12, 24), f(25), rij(2026, 12, 28)])).toEqual(['24–28'])
+    // Alleen ervoor of erna verlof: dan blijft de feestdag apart staan.
+    expect(labels([rij(2026, 12, 24), f(25)])).toEqual(['24', '25'])
+    expect(labels([rij(2026, 12, 24), f(25), rij(2026, 12, 28, { value: 'RECUP' })])).toEqual(['24', '25', '28'])
+  })
+
   it('houdt halve dagen en andere statussen apart', () => {
     expect(labels([rij(2027, 1, 4), rij(2027, 1, 5, { value_pm: 'PS' }), rij(2027, 1, 6, { value: 'RECUP' })]))
       .toEqual(['4', '5 ½', '6'])

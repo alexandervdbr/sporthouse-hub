@@ -116,13 +116,21 @@ export function reeksen(nrs: number[]): number[][] {
 }
 
 // De periodes van één persoon. Een halve dag blijft apart staan, anders
-// verdwijnt de helft in de reeks.
+// verdwijnt de helft in de reeks. Een feestdag midden in verlof breekt de
+// periode niet: verlof op 24 en 28, feestdag op 25, is weg van 24 tot 28.
 export function periodes(dagen: VerlofDag[]): Periode[] {
   const out: Periode[] = []
   for (const d of dagen) {
     const p = out[out.length - 1]
     if (p && p.helft === 'dag' && d.helft === 'dag' && p.status === d.status && sluitAan(p.tot, d.nr)) p.tot = d.nr
-    else out.push({ status: d.status, helft: d.helft, van: d.nr, tot: d.nr })
+    else {
+      const voor = out[out.length - 2]
+      if (p?.status === 'FEESTDAG' && voor && voor.helft === 'dag' && d.helft === 'dag' && voor.status === d.status
+        && sluitAan(voor.tot, p.van) && sluitAan(p.tot, d.nr)) {
+        out.pop()
+        voor.tot = d.nr
+      } else out.push({ status: d.status, helft: d.helft, van: d.nr, tot: d.nr })
+    }
   }
   return out
 }

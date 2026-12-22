@@ -8,11 +8,12 @@ import type { PlanningPreset } from '@/lib/planning-presets'
 import { fetchAllRows } from '@/lib/planning-paginate'
 import { statusFilter } from '@/lib/planning-like'
 import {
-  VERLOF_STATUSSEN, dagNr, dagenLabel, druktePerDag, jaarFilter, maandVenster, maandenVan, overlapt, periodeLabel,
+  VERLOF_STATUSSEN, dagNr, dagenLabel, druktePerDag, jaarFilter, maandVenster, maandenVan, overlapt,
   periodes, piek, reeksen, vanDagNr, verlofDagen,
-  type Drukte, type Maand, type Periode, type VerlofDag, type VerlofRij,
+  type Drukte, type Maand, type VerlofDag, type VerlofRij,
 } from '@/lib/planning-verlof'
-import VerlofTijdlijn, { drukteKleur, periodeTitel } from './VerlofTijdlijn'
+import VerlofJaar, { PeriodeBlokje } from './VerlofJaar'
+import VerlofTijdlijn, { drukteKleur } from './VerlofTijdlijn'
 
 // Zo lang mag wat er staat blijven staan als je terugkomt op dit tabblad. Een
 // eigen wijziging in de planning haalt sowieso opnieuw op (zie wijzigingen).
@@ -158,8 +159,13 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
 
       {!error && (
         <div className={`hidden lg:block flex-1 min-h-0 transition-opacity ${loading ? 'opacity-50' : ''}`}>
-          <VerlofTijdlijn year={year} zoom={zoom} onZoom={setZoom} people={people} dagen={dagen}
-            perPersoon={perPersoon} totaal={totaal} zoek={zoek} kleuren={kleuren} vandaag={vandaag} />
+          {zoom === null ? (
+            <VerlofJaar year={year} onZoom={setZoom} people={people} dagen={dagen}
+              perPersoon={perPersoon} totaal={totaal} zoek={zoek} kleuren={kleuren} vandaag={vandaag} />
+          ) : (
+            <VerlofTijdlijn year={year} maand={zoom} people={people} dagen={dagen}
+              perPersoon={perPersoon} totaal={totaal} zoek={zoek} kleuren={kleuren} vandaag={vandaag} />
+          )}
         </div>
       )}
 
@@ -208,16 +214,6 @@ function DrukteTekst({ drukte }: { drukte: Drukte }) {
   return (
     <span className="block text-[11px] tabular-nums text-zinc-400 whitespace-nowrap">
       max. <span className="font-semibold text-zinc-100">{drukte.max}</span> tegelijk · {stukken.slice(0, 2).join(', ')}{stukken.length > 2 && '…'}
-    </span>
-  )
-}
-
-function PeriodeBlokje({ periode, kleur, vandaag }: { periode: Periode; kleur: string; vandaag: number }) {
-  return (
-    <span title={periodeTitel(periode)}
-      className="rounded px-1.5 py-0.5 text-[11px] leading-tight font-medium tabular-nums text-white whitespace-nowrap"
-      style={{ backgroundColor: kleur, opacity: periode.tot < vandaag ? 0.4 : 1 }}>
-      {periodeLabel(periode)}
     </span>
   )
 }
