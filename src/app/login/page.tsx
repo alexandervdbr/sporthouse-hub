@@ -93,7 +93,7 @@ function CodeLogin({ next }: { next: string | null }) {
           <label className="block">
             <span className="block text-xs text-zinc-400 mb-1.5">Je e-mailadres</span>
             <input type="email" autoFocus autoComplete="email" inputMode="email" value={email}
-              onChange={e => { setEmail(e.target.value); setNotice(null) }} placeholder="naam@school.be" className={input} />
+              onChange={e => { setEmail(e.target.value); setNotice(null) }} placeholder="jouw@email.be" className={input} />
           </label>
           <button type="submit" disabled={busy} className={primary}>
             {busy ? 'Bezig…' : 'Code aanvragen'}
