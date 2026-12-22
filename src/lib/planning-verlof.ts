@@ -29,19 +29,19 @@ export interface VerlofDag {
   helft: VerlofHelft
 }
 
+// Eén aaneengesloten stuk verlof, van de eerste tot en met de laatste dag. Mag
+// over een maand- of jaargrens lopen: het is één periode, dus één balk.
 export interface Periode {
   status: string
   helft: VerlofHelft
-  // Alleen de echt ingevulde dagen: een overbrugd weekend zit er niet in.
-  dagen: number[]
-  // Loopt door uit de vorige of naar de volgende maand.
-  uitVorige: boolean
-  naarVolgende: boolean
+  van: number
+  tot: number
 }
 
 export interface Drukte { max: number; dagen: number[] }
 
 const DAG_MS = 86_400_000
+export const MAAND_KORT = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']
 
 export function dagNr(year: number, month: number, day: number): number {
   return Math.round(Date.UTC(year, month - 1, day) / DAG_MS)
@@ -56,8 +56,15 @@ export function maandSleutel(m: Maand): string {
   return `${m.year}-${m.month}`
 }
 
-function maandVan(nr: number): string {
-  return maandSleutel(vanDagNr(nr))
+export function maandVenster(m: Maand): { van: number; tot: number } {
+  const na = m.month === 12 ? dagNr(m.year + 1, 1, 1) : dagNr(m.year, m.month + 1, 1)
+  return { van: dagNr(m.year, m.month, 1), tot: na - 1 }
+}
+
+// Het jaar plus de maand ervoor en erna, als .or()-filter: zo weten we of
+// verlof rond nieuwjaar doorloopt.
+export function jaarFilter(year: number): string {
+  return `year.eq.${year},and(year.eq.${year - 1},month.eq.12),and(year.eq.${year + 1},month.eq.1)`
 }
 
 export function maandenVan(year: number): Maand[] {
@@ -108,41 +115,25 @@ export function reeksen(nrs: number[]): number[][] {
   return out
 }
 
-// De periodes van één persoon, geknipt per maand (sleutel: maandSleutel).
-// Een halve dag blijft apart staan, anders verdwijnt de helft in de reeks.
-export function periodesPerMaand(dagen: VerlofDag[]): Map<string, Periode[]> {
-  const blokken: VerlofDag[][] = []
+// De periodes van één persoon. Een halve dag blijft apart staan, anders
+// verdwijnt de helft in de reeks.
+export function periodes(dagen: VerlofDag[]): Periode[] {
+  const out: Periode[] = []
   for (const d of dagen) {
-    const blok = blokken[blokken.length - 1]
-    const vorige = blok?.[blok.length - 1]
-    if (vorige && vorige.helft === 'dag' && d.helft === 'dag'
-      && vorige.status === d.status && sluitAan(vorige.nr, d.nr)) blok.push(d)
-    else blokken.push([d])
-  }
-
-  const out = new Map<string, Periode[]>()
-  for (const blok of blokken) {
-    const stukken = new Map<string, number[]>()
-    for (const d of blok) {
-      const k = maandVan(d.nr)
-      stukken.set(k, [...(stukken.get(k) ?? []), d.nr])
-    }
-    const lijst = [...stukken.entries()]
-    lijst.forEach(([k, nrs], i) => {
-      const p: Periode = {
-        status: blok[0].status, helft: blok[0].helft, dagen: nrs,
-        uitVorige: i > 0, naarVolgende: i < lijst.length - 1,
-      }
-      out.set(k, [...(out.get(k) ?? []), p])
-    })
+    const p = out[out.length - 1]
+    if (p && p.helft === 'dag' && d.helft === 'dag' && p.status === d.status && sluitAan(p.tot, d.nr)) p.tot = d.nr
+    else out.push({ status: d.status, helft: d.helft, van: d.nr, tot: d.nr })
   }
   return out
 }
 
-// Hoeveel mensen er per maand hoogstens op hetzelfde moment weg zijn, en op
-// welke dagen. Per helft geteld: iemand die 's morgens weg is en iemand die
-// 's middags weg is, zijn niet tegelijk weg.
-export function druktePerMaand(dagen: VerlofDag[], wie: Set<string>): Map<string, Drukte> {
+export function overlapt(p: Periode, van: number, tot: number): boolean {
+  return p.van <= tot && p.tot >= van
+}
+
+// Hoeveel mensen er per dag tegelijk weg zijn. Per helft geteld: iemand die
+// 's morgens weg is en iemand die 's middags weg is, zijn niet tegelijk weg.
+export function druktePerDag(dagen: VerlofDag[], wie: Set<string>): Map<number, number> {
   const perDag = new Map<number, { vm: Set<string>; nm: Set<string> }>()
   for (const d of dagen) {
     if (!wie.has(d.contactId)) continue
@@ -151,15 +142,19 @@ export function druktePerMaand(dagen: VerlofDag[], wie: Set<string>): Map<string
     if (d.helft !== 'nm') t.vm.add(d.contactId)
     if (d.helft !== 'vm') t.nm.add(d.contactId)
   }
-  const out = new Map<string, Drukte>()
-  for (const [nr, t] of [...perDag.entries()].sort((a, b) => a[0] - b[0])) {
-    const n = Math.max(t.vm.size, t.nm.size)
-    const k = maandVan(nr)
-    const tot = out.get(k)
-    if (!tot || n > tot.max) out.set(k, { max: n, dagen: [nr] })
-    else if (n === tot.max) tot.dagen.push(nr)
+  return new Map([...perDag].map(([nr, t]) => [nr, Math.max(t.vm.size, t.nm.size)]))
+}
+
+// De drukste dagen tussen twee dagnummers, of null als er niemand weg is.
+export function piek(perDag: Map<number, number>, van: number, tot: number): Drukte | null {
+  let uit: Drukte | null = null
+  for (let nr = van; nr <= tot; nr++) {
+    const n = perDag.get(nr) ?? 0
+    if (n === 0) continue
+    if (!uit || n > uit.max) uit = { max: n, dagen: [nr] }
+    else if (n === uit.max) uit.dagen.push(nr)
   }
-  return out
+  return uit
 }
 
 // "25–29" of "3": dagnummers binnen één maand, de kolom zegt al welke.
@@ -169,7 +164,13 @@ export function dagenLabel(nrs: number[]): string {
   return a === b ? `${a}` : `${a}–${b}`
 }
 
+// "25–29", of "26 nov – 1 dec" als de periode over een maandgrens loopt.
 export function periodeLabel(p: Periode): string {
-  const half = p.helft === 'dag' ? '' : ' ½'
-  return `${p.uitVorige ? '← ' : ''}${dagenLabel(p.dagen)}${half}${p.naarVolgende ? ' →' : ''}`
+  const a = vanDagNr(p.van)
+  const b = vanDagNr(p.tot)
+  if (a.month === b.month && a.year === b.year) {
+    return dagenLabel([p.van, p.tot]) + (p.helft === 'dag' ? '' : ' ½')
+  }
+  const kort = (d: { day: number; month: number }) => `${d.day} ${MAAND_KORT[d.month - 1]}`
+  return `${kort(a)} – ${kort(b)}`
 }

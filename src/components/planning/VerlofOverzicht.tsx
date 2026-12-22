@@ -1,39 +1,27 @@
 'use client'
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, RefreshCw, Search, X } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { DUTCH_DAYS, DUTCH_MONTHS, normName, type Person } from '@/lib/planning-config'
+import { DUTCH_DAYS, DUTCH_MONTHS, type Person } from '@/lib/planning-config'
 import type { PlanningPreset } from '@/lib/planning-presets'
 import { fetchAllRows } from '@/lib/planning-paginate'
 import { statusFilter } from '@/lib/planning-like'
 import {
-  VERLOF_STATUSSEN, dagNr, dagenLabel, druktePerMaand, maandSleutel, maandenVan, periodeLabel,
-  periodesPerMaand, reeksen, vanDagNr, verlofDagen,
+  VERLOF_STATUSSEN, dagNr, dagenLabel, druktePerDag, jaarFilter, maandVenster, maandenVan, overlapt, periodeLabel,
+  periodes, piek, reeksen, vanDagNr, verlofDagen,
   type Drukte, type Maand, type Periode, type VerlofDag, type VerlofRij,
 } from '@/lib/planning-verlof'
+import VerlofTijdlijn, { drukteKleur, periodeTitel } from './VerlofTijdlijn'
 
 // Zo lang mag wat er staat blijven staan als je terugkomt op dit tabblad. Een
 // eigen wijziging in de planning haalt sowieso opnieuw op (zie wijzigingen).
 const VERS_MS = 60_000
 
 const KLEUR_TERUGVAL: Record<string, string> = { VERLOF: '#be185d', RECUP: '#7c3aed' }
-const HELFT_TEKST = { dag: '', vm: ' (voormiddag)', nm: ' (namiddag)' } as const
 
 function maandNaam(m: Maand) {
   return `${DUTCH_MONTHS[m.month - 1]} ${m.year}`
-}
-
-function datum(nr: number) {
-  const d = vanDagNr(nr)
-  return `${DUTCH_DAYS[d.weekdag].slice(0, 2).toLowerCase()} ${d.day} ${DUTCH_MONTHS[d.month - 1].toLowerCase()}`
-}
-
-// Pas kleur vanaf twee mensen, en feller naarmate een groter deel van de
-// groep weg is: twee van de drie is erger dan twee van de vijfentwintig.
-function drukteKleur(max: number, groep: number): string | undefined {
-  if (max < 2 || groep === 0) return undefined
-  return `rgba(245,158,11,${(0.08 + Math.min(1, max / groep) * 0.42).toFixed(2)})`
 }
 
 export default function VerlofOverzicht({ supabase, people, presets, actief, wijzigingen }: {
@@ -48,6 +36,8 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
 }) {
   const [year, setYear] = useState(() => new Date().getFullYear())
   const [zoek, setZoek] = useState('')
+  // Ingezoomd op één maand (desktop), en het paneel per dag (gsm).
+  const [zoom, setZoom] = useState<number | null>(null)
   const [open, setOpen] = useState<Maand | null>(null)
   const [dagen, setDagen] = useState<VerlofDag[]>([])
   const [loading, setLoading] = useState(true)
@@ -73,7 +63,7 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
     fetchAllRows<VerlofRij>(() =>
       supabase.from('planning_entries')
         .select('year, month, day, contact_id, value, value_pm')
-        .eq('year', year)
+        .or(jaarFilter(year))
         .or(`${statusFilter('value', VERLOF_STATUSSEN)},${statusFilter('value_pm', VERLOF_STATUSSEN)}`)
         .order('id', { ascending: true })
     )
@@ -104,39 +94,38 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
       if (lijst) lijst.push(d)
       else groep.set(d.contactId, [d])
     }
-    return new Map([...groep].map(([id, ds]) => [id, periodesPerMaand(ds)]))
+    return new Map([...groep].map(([id, ds]) => [id, periodes(ds)]))
   }, [dagen])
-
-  // Drukte telt altijd de hele groep, ook als je op een naam zoekt.
-  const alleIds = useMemo(() => new Set(people.map(p => p.id)), [people])
-  const totaal = useMemo(() => druktePerMaand(dagen, alleIds), [dagen, alleIds])
-  const afdelingen = useMemo(() => {
-    const m = new Map<string, Person[]>()
-    for (const p of people) m.set(p.dept, [...(m.get(p.dept) ?? []), p])
-    return [...m].map(([dept, leden]) => ({
-      dept, leden, drukte: druktePerMaand(dagen, new Set(leden.map(p => p.id))),
-    }))
-  }, [people, dagen])
-
-  const q = normName(zoek)
-  const zichtbaar = afdelingen
-    .map(a => ({ ...a, leden: a.leden.filter(p => !q || normName(p.emp).includes(q)), grootte: a.leden.length }))
-    .filter(a => a.leden.length > 0)
 
   // Wie in twee afdelingen staat, komt in de lijst per maand maar één keer.
   const uniek = useMemo(() => [...new Map(people.map(p => [p.id, p])).values()], [people])
+  const totaal = useMemo(() => druktePerDag(dagen, new Set(uniek.map(p => p.id))), [dagen, uniek])
+
   const ditJaar = new Date().getFullYear()
-  const periodesVan = (p: Person, m: Maand) => perPersoon.get(p.id)?.get(maandSleutel(m)) ?? []
+  function stap(delta: number) {
+    if (zoom === null) { setYear(y => y + delta); return }
+    const i = year * 12 + zoom - 1 + delta
+    setYear(Math.floor(i / 12))
+    setZoom((i % 12) + 1)
+  }
 
   const knop = 'tap-target w-8 h-8 flex items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-sh-grey hover:border-zinc-700 transition-colors'
 
   return (
     <div className="flex flex-col h-full gap-3">
       <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
-        <button onClick={() => setYear(y => y - 1)} aria-label="Vorig jaar" className={knop}><ChevronLeft size={15} /></button>
-        <span className="min-w-[3rem] text-center text-sm font-medium tabular-nums text-zinc-200">{year}</span>
-        <button onClick={() => setYear(y => y + 1)} aria-label="Volgend jaar" className={knop}><ChevronRight size={15} /></button>
-        {year !== ditJaar && (
+        <button onClick={() => stap(-1)} aria-label={zoom === null ? 'Vorig jaar' : 'Vorige maand'} className={knop}><ChevronLeft size={15} /></button>
+        <span className="min-w-[3rem] text-center text-sm font-medium tabular-nums text-zinc-200">
+          {zoom === null ? year : maandNaam({ year, month: zoom })}
+        </span>
+        <button onClick={() => stap(1)} aria-label={zoom === null ? 'Volgend jaar' : 'Volgende maand'} className={knop}><ChevronRight size={15} /></button>
+        {zoom !== null && (
+          <button onClick={() => setZoom(null)}
+            className="px-3 py-1.5 rounded-lg text-sm font-medium bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-sh-grey hover:border-zinc-700 transition-colors">
+            Heel {year}
+          </button>
+        )}
+        {zoom === null && year !== ditJaar && (
           <button onClick={() => setYear(ditJaar)}
             className="px-3 py-1.5 rounded-lg text-sm font-medium bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-sh-grey hover:border-zinc-700 transition-colors">
             Dit jaar
@@ -167,64 +156,10 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
 
       {error && <p className="text-xs text-red-400">Kon het verlof niet laden. Probeer het opnieuw met de knop rechtsboven.</p>}
 
-      {/* ── Desktop: iedereen × twaalf maanden ─────────────────────────── */}
       {!error && (
-        <div className={`hidden lg:block flex-1 min-h-0 overflow-auto rounded-xl border border-zinc-800 transition-opacity ${loading ? 'opacity-50' : ''}`}>
-          <div className="grid" style={{ gridTemplateColumns: '160px repeat(12, minmax(88px, 1fr))', minWidth: 'max-content' }}>
-            <div className="sticky top-0 left-0 z-30 bg-[#161616] border-b border-r border-zinc-800 px-3 py-2 flex items-end text-[11px] text-zinc-500">
-              Max. tegelijk weg
-            </div>
-            {maanden.map(m => {
-              const d = totaal.get(maandSleutel(m))
-              const kleur = drukteKleur(d?.max ?? 0, alleIds.size)
-              return (
-                <button key={maandSleutel(m)} onClick={() => setOpen(m)} title={`${maandNaam(m)}: toon per dag`}
-                  className="sticky top-0 z-20 bg-[#161616] border-b border-r border-zinc-800 text-left hover:brightness-125 transition">
-                  <span className="block h-full px-2 py-1.5" style={{ backgroundColor: kleur }}>
-                    <span className="block text-[11px] font-semibold text-zinc-300">
-                      {DUTCH_MONTHS[m.month - 1]}
-                    </span>
-                    <DrukteTekst drukte={d} />
-                  </span>
-                </button>
-              )
-            })}
-
-            {zichtbaar.map(a => (
-              <Fragment key={a.dept}>
-                <div className="sticky left-0 z-10 bg-[#1c1c1e] border-b border-r border-zinc-800 px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-zinc-500 truncate" title={a.dept}>
-                  {a.dept} <span className="font-normal text-zinc-600">({a.grootte})</span>
-                </div>
-                {maanden.map(m => {
-                  const d = a.drukte.get(maandSleutel(m))
-                  return (
-                    <div key={maandSleutel(m)} className="bg-zinc-900/60 border-b border-r border-zinc-800">
-                      <div className="h-full px-2 py-0.5" style={{ backgroundColor: drukteKleur(d?.max ?? 0, a.grootte) }}>
-                        {d && d.max > 1 && <DrukteTekst drukte={d} />}
-                      </div>
-                    </div>
-                  )
-                })}
-                {a.leden.map(p => (
-                  <div key={p.id} className="contents group">
-                    <div title={p.emp} className="sticky left-0 z-10 bg-[#161616] group-hover:bg-zinc-800 border-b border-r border-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-300 truncate">
-                      {p.emp}
-                    </div>
-                    {maanden.map(m => (
-                      <div key={maandSleutel(m)} className="border-b border-r border-zinc-800/60 group-hover:bg-white/[0.03] px-1 py-1 flex flex-wrap content-center gap-1 min-h-[28px]">
-                        {periodesVan(p, m).map(per => (
-                          <PeriodeBlokje key={per.dagen[0]} periode={per} kleur={kleuren[per.status]} vandaag={vandaag} />
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </Fragment>
-            ))}
-          </div>
-          {zichtbaar.length === 0 && (
-            <p className="py-10 text-center text-sm text-zinc-600">{q ? 'Geen naam gevonden.' : 'Er staat niemand in het rooster.'}</p>
-          )}
+        <div className={`hidden lg:block flex-1 min-h-0 transition-opacity ${loading ? 'opacity-50' : ''}`}>
+          <VerlofTijdlijn year={year} zoom={zoom} onZoom={setZoom} people={people} dagen={dagen}
+            perPersoon={perPersoon} totaal={totaal} zoek={zoek} kleuren={kleuren} vandaag={vandaag} />
         </div>
       )}
 
@@ -232,23 +167,25 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
       {!error && (
         <div className={`lg:hidden flex flex-col gap-2 pb-4 transition-opacity ${loading ? 'opacity-50' : ''}`}>
           {maanden.map(m => {
-            const d = totaal.get(maandSleutel(m))
-            const weg = uniek.filter(p => periodesVan(p, m).length > 0)
+            const { van, tot } = maandVenster(m)
+            const d = piek(totaal, van, tot)
+            const periodesVan = (p: Person) => (perPersoon.get(p.id) ?? []).filter(per => overlapt(per, van, tot))
+            const weg = uniek.filter(p => periodesVan(p).length > 0)
             return (
-              <section key={maandSleutel(m)} className="rounded-xl border border-zinc-800 overflow-hidden">
+              <section key={m.month} className="rounded-xl border border-zinc-800 overflow-hidden">
                 <button onClick={() => setOpen(m)} disabled={weg.length === 0}
                   className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left bg-zinc-900/60">
                   <span className={`text-sm font-medium ${weg.length ? 'text-zinc-200' : 'text-zinc-600'}`}>{maandNaam(m)}</span>
                   {d
-                    ? <span className="rounded px-1.5 py-0.5 text-right" style={{ backgroundColor: drukteKleur(d.max, alleIds.size) }}><DrukteTekst drukte={d} voluit /></span>
+                    ? <span className="rounded px-1.5 py-0.5 text-right" style={{ backgroundColor: drukteKleur(d.max, uniek.length) }}><DrukteTekst drukte={d} /></span>
                     : <span className="text-xs text-zinc-600">Niemand weg</span>}
                 </button>
                 {weg.map(p => (
                   <div key={p.id} className="flex items-center gap-3 px-3 py-1.5 border-t border-zinc-900">
                     <span className="w-32 flex-shrink-0 truncate text-xs text-zinc-300">{p.emp}</span>
                     <span className="flex flex-wrap gap-1">
-                      {periodesVan(p, m).map(per => (
-                        <PeriodeBlokje key={per.dagen[0]} periode={per} kleur={kleuren[per.status]} vandaag={vandaag} />
+                      {periodesVan(p).map(per => (
+                        <PeriodeBlokje key={`${per.van}${per.helft}`} periode={per} kleur={kleuren[per.status]} vandaag={vandaag} />
                       ))}
                     </span>
                   </div>
@@ -266,27 +203,20 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
   )
 }
 
-function DrukteTekst({ drukte, voluit }: { drukte: Drukte | undefined; voluit?: boolean }) {
-  if (!drukte) return <span className="block text-[11px] text-zinc-700">–</span>
+function DrukteTekst({ drukte }: { drukte: Drukte }) {
   const stukken = reeksen(drukte.dagen).map(dagenLabel)
-  const kort = stukken.slice(0, 2).join(', ') + (stukken.length > 2 ? '…' : '')
   return (
-    <span className="block text-[11px] tabular-nums text-zinc-400 whitespace-nowrap"
-      title={`Hoogstens ${drukte.max} tegelijk weg, op ${stukken.join(', ')}`}>
-      {voluit && 'max. '}<span className="font-semibold text-zinc-100">{drukte.max}</span>{voluit && ' tegelijk'} · {kort}
+    <span className="block text-[11px] tabular-nums text-zinc-400 whitespace-nowrap">
+      max. <span className="font-semibold text-zinc-100">{drukte.max}</span> tegelijk · {stukken.slice(0, 2).join(', ')}{stukken.length > 2 && '…'}
     </span>
   )
 }
 
 function PeriodeBlokje({ periode, kleur, vandaag }: { periode: Periode; kleur: string; vandaag: number }) {
-  const eerste = periode.dagen[0]
-  const laatste = periode.dagen[periode.dagen.length - 1]
-  const naam = periode.status[0] + periode.status.slice(1).toLowerCase()
-  const wanneer = eerste === laatste ? datum(eerste) : `${datum(eerste)} t.e.m. ${datum(laatste)}`
   return (
-    <span title={`${naam}: ${wanneer}${HELFT_TEKST[periode.helft]}`}
+    <span title={periodeTitel(periode)}
       className="rounded px-1.5 py-0.5 text-[11px] leading-tight font-medium tabular-nums text-white whitespace-nowrap"
-      style={{ backgroundColor: kleur, opacity: laatste < vandaag ? 0.4 : 1 }}>
+      style={{ backgroundColor: kleur, opacity: periode.tot < vandaag ? 0.4 : 1 }}>
       {periodeLabel(periode)}
     </span>
   )

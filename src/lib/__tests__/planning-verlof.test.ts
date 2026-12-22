@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  dagNr, vanDagNr, verlofDagen, periodesPerMaand, periodeLabel, druktePerMaand,
+  dagNr, vanDagNr, verlofDagen, periodes, periodeLabel, druktePerDag, piek, maandVenster,
   dagenLabel, reeksen, type VerlofRij,
 } from '@/lib/planning-verlof'
 
@@ -8,8 +8,7 @@ const rij = (year: number, month: number, day: number, extra: Partial<VerlofRij>
   ({ year, month, day, contact_id: 'a', value: 'VERLOF', value_pm: null, ...extra })
 const reeks = (y: number, m: number, van: number, tot: number, extra: Partial<VerlofRij> = {}) =>
   Array.from({ length: tot - van + 1 }, (_, i) => rij(y, m, van + i, extra))
-const labels = (rows: VerlofRij[]) => Object.fromEntries(
-  [...periodesPerMaand(verlofDagen(rows))].map(([k, ps]) => [k, ps.map(periodeLabel)]))
+const labels = (rows: VerlofRij[]) => periodes(verlofDagen(rows)).map(periodeLabel)
 
 describe('verlofDagen', () => {
   it('neemt verlof en recup, hoofdletterongevoelig, en niets anders', () => {
@@ -27,30 +26,33 @@ describe('verlofDagen', () => {
   })
 })
 
-describe('periodesPerMaand', () => {
+describe('periodes', () => {
   it('maakt één periode van opeenvolgende dagen', () => {
-    expect(labels(reeks(2027, 1, 25, 29))).toEqual({ '2027-1': ['25–29'] })
+    expect(labels(reeks(2027, 1, 25, 29))).toEqual(['25–29'])
   })
 
   it('overbrugt een weekend, maar geen gewone werkdag', () => {
     // 5 februari 2027 is een vrijdag.
-    expect(labels([rij(2027, 2, 5), rij(2027, 2, 8), rij(2027, 2, 10)])).toEqual({ '2027-2': ['5–8', '10'] })
+    expect(labels([rij(2027, 2, 5), rij(2027, 2, 8), rij(2027, 2, 10)])).toEqual(['5–8', '10'])
   })
 
-  it('knipt op de maandgrens en over de jaarwissel', () => {
-    expect(labels([...reeks(2026, 12, 28, 31), rij(2027, 1, 1)])).toEqual({ '2026-12': ['28–31 →'], '2027-1': ['← 1'] })
+  it('loopt door over een maand- en jaargrens', () => {
+    expect(labels([...reeks(2026, 11, 26, 30), rij(2026, 12, 1)])).toEqual(['26 nov – 1 dec'])
+    expect(labels([...reeks(2026, 12, 28, 31), rij(2027, 1, 1)])).toEqual(['28 dec – 1 jan'])
   })
 
   it('houdt halve dagen en andere statussen apart', () => {
     expect(labels([rij(2027, 1, 4), rij(2027, 1, 5, { value_pm: 'PS' }), rij(2027, 1, 6, { value: 'RECUP' })]))
-      .toEqual({ '2027-1': ['4', '5 ½', '6'] })
+      .toEqual(['4', '5 ½', '6'])
   })
 })
 
-describe('druktePerMaand', () => {
+describe('drukte', () => {
+  const feb = maandVenster({ year: 2027, month: 2 })
+
   it('geeft het hoogste aantal tegelijk en op welke dagen', () => {
     const dagen = verlofDagen([...reeks(2027, 2, 1, 5), ...reeks(2027, 2, 3, 4, { contact_id: 'b' }), rij(2027, 2, 3, { contact_id: 'c' })])
-    const uit = druktePerMaand(dagen, new Set(['a', 'b'])).get('2027-2')!
+    const uit = piek(druktePerDag(dagen, new Set(['a', 'b'])), feb.van, feb.tot)!
     expect(uit.max).toBe(2)
     expect(reeksen(uit.dagen).map(dagenLabel)).toEqual(['3–4'])
   })
@@ -60,7 +62,11 @@ describe('druktePerMaand', () => {
       rij(2027, 2, 3, { value_pm: 'PS' }),
       rij(2027, 2, 3, { contact_id: 'b', value: 'PS', value_pm: 'VERLOF' }),
     ])
-    expect(druktePerMaand(dagen, new Set(['a', 'b'])).get('2027-2')!.max).toBe(1)
+    expect(piek(druktePerDag(dagen, new Set(['a', 'b'])), feb.van, feb.tot)!.max).toBe(1)
+  })
+
+  it('kijkt niet buiten het venster', () => {
+    expect(piek(druktePerDag(verlofDagen([rij(2027, 3, 1)]), new Set(['a'])), feb.van, feb.tot)).toBeNull()
   })
 })
 
