@@ -3,12 +3,12 @@
 import Link from 'next/link'
 import { Star, ArrowRight } from 'lucide-react'
 import { useFavorites } from '@/contexts/FavoritesContext'
-import { getAvailableTools, type ToolPermissions } from '@/lib/client-tools'
+import { getAvailableTools, type ToolPermissions, type ToolOverrides } from '@/lib/client-tools'
 import ToolFavoriteToggle from '@/components/clients/ToolFavoriteToggle'
 import { ClientCard, type ClientWithDocs } from '@/components/dashboard/ClientCard'
 
-function FavoriteToolCard({ client, toolId, ...perms }: { client: ClientWithDocs; toolId: string } & ToolPermissions) {
-  const tool = getAvailableTools(client, perms).find(t => t.id === toolId)
+function FavoriteToolCard({ client, toolId, overrides, ...perms }: { client: ClientWithDocs; toolId: string; overrides: ToolOverrides } & ToolPermissions) {
+  const tool = getAvailableTools(client, perms, overrides).find(t => t.id === toolId)
   if (!tool) return null
 
   const Icon = tool.icon
@@ -48,13 +48,14 @@ function FavoriteToolCard({ client, toolId, ...perms }: { client: ClientWithDocs
 // the first thing visible. Renders nothing at all if there are no favorites
 // (same empty-hiding convention as the category Sections below it).
 export default function DashboardFavorites({
-  clients, isAdmin, canSeeWelkom, canSeeFinancien, canSeeAdministratie,
+  clients, isAdmin, canSeeWelkom, canSeeFinancien, canSeeAdministratie, toolOverrides,
 }: {
   clients: ClientWithDocs[]
   isAdmin: boolean
   canSeeWelkom: boolean
   canSeeFinancien: boolean
   canSeeAdministratie: boolean
+  toolOverrides: Record<string, ToolOverrides>
 }) {
   const { favorites, toolFavorites, loaded } = useFavorites()
   const perms: ToolPermissions = { isAdmin, canSeeWelkom, canSeeFinancien, canSeeAdministratie }
@@ -85,7 +86,7 @@ export default function DashboardFavorites({
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
         {favoriteClients.map(client => <ClientCard key={client.id} client={client} />)}
         {favoriteTools.map(({ client, toolId }) => (
-          <FavoriteToolCard key={`${client.id}:${toolId}`} client={client} toolId={toolId} {...perms} />
+          <FavoriteToolCard key={`${client.id}:${toolId}`} client={client} toolId={toolId} overrides={toolOverrides[client.id] ?? {}} {...perms} />
         ))}
       </div>
     </div>

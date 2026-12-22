@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { requireClientTool } from '@/lib/client-tools-server'
 import { notFound } from 'next/navigation'
 import FileManager from '@/components/clients/FileManager'
 import { isAdminUser } from '@/lib/auth-permissions'
@@ -13,11 +14,12 @@ export default async function ClientFilesPage({ params }: Props) {
 
   const { data: client } = await supabase
     .from('clients')
-    .select('id')
+    .select('id, name, category')
     .eq('id', id)
     .single()
 
   if (!client) notFound()
+  await requireClientTool(supabase, client, 'files')
 
   const { data: { user } } = await supabase.auth.getUser()
 
