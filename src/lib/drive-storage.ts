@@ -720,6 +720,31 @@ export async function forgetCachedFolder(driveFolderId: string) {
   await admin.from('drive_folders').delete().eq('parent_drive_folder_id', driveFolderId)
 }
 
+// Na het hernoemen van een map die op naam wordt opgezocht: de cache moet mee,
+// anders vindt een volgende upload onder de nieuwe naam niets en maakt hij er
+// een tweede map naast. De submappen hangen aan het id en blijven kloppen.
+export async function renameCachedFolder(driveFolderId: string, newName: string) {
+  const admin = createAdminClient()
+  const { data: row, error: readError } = await admin
+    .from('drive_folders')
+    .select('id, parent_drive_folder_id')
+    .eq('drive_folder_id', driveFolderId)
+    .maybeSingle()
+  if (readError) throw new Error(readError.message)
+  if (!row) return
+
+  // Een restant van een eerdere map met deze naam zou op de unieke sleutel
+  // (parent, name) botsen.
+  const { error: deleteError } = await admin.from('drive_folders').delete()
+    .eq('parent_drive_folder_id', row.parent_drive_folder_id)
+    .eq('name', newName)
+    .neq('id', row.id)
+  if (deleteError) throw new Error(deleteError.message)
+
+  const { error } = await admin.from('drive_folders').update({ name: newName }).eq('id', row.id)
+  if (error) throw new Error(error.message)
+}
+
 export async function getOrCreateFolderPath(segments: string[], rootId: string): Promise<string> {
   let current = rootId
   for (const segment of segments) {
