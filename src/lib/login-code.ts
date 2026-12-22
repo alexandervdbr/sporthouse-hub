@@ -137,43 +137,52 @@ function formatDate(iso: string): string {
 export function inviteMail(i: InviteMailInput): Omit<MailMessage, 'to'> {
   const first = i.name.trim().split(/\s+/)[0] || ''
   const hello = first ? `Hoi ${first},` : 'Hoi,'
-  const until = i.expiresAt ? `Je toegang loopt tot ${formatDate(i.expiresAt)}.` : null
+  const until = i.expiresAt ? `Je account loopt tot ${formatDate(i.expiresAt)}.` : null
+  const footer = 'Deze mail komt van een no-reply-adres. Met vragen kun je terecht bij je contactpersoon bij Sporthouse.'
+  const noShare = 'Geef een inlogcode nooit door, ook niet aan iemand van Sporthouse.'
 
-  const howText = i.viaCode
+  // De stappen, als platte tekst en als HTML. {email} wordt vet in de HTML.
+  const steps: [string, string][] = i.viaCode
     ? [
-        `Inloggen doe je met je e-mailadres ${i.email}:`,
-        '- Is dat adres een Google-account? Kies dan "Inloggen met Google".',
-        '- Anders kies je "Log in met een code". Je krijgt dan een code van 6 cijfers per mail.',
+        ['Open Sporthouse Hub met de knop hieronder.', 'Open Sporthouse Hub met de knop hieronder.'],
+        [`Kies "Log in met een code" en vul ${i.email} in.`, `Kies <strong>Log in met een code</strong> en vul <strong>${escapeHtml(i.email)}</strong> in.`],
+        ['Je ontvangt een mail met een code van 6 cijfers. Vul die in om in te loggen.', 'Je ontvangt een mail met een code van 6 cijfers. Vul die in om in te loggen.'],
       ]
-    : [`Inloggen doe je met "Inloggen met Google", met je account ${i.email}.`]
-
-  const howHtml = i.viaCode
-    ? `<p style="margin:0 0 8px">Inloggen doe je met je e-mailadres <strong>${escapeHtml(i.email)}</strong>:</p>
-       <ul style="margin:0 0 16px;padding-left:20px">
-         <li>Is dat adres een Google-account? Kies dan <strong>Inloggen met Google</strong>.</li>
-         <li>Anders kies je <strong>Log in met een code</strong>. Je krijgt dan een code van 6 cijfers per mail.</li>
-       </ul>`
-    : `<p style="margin:0 0 16px">Inloggen doe je met <strong>Inloggen met Google</strong>, met je account <strong>${escapeHtml(i.email)}</strong>.</p>`
+    : [
+        ['Open Sporthouse Hub met de knop hieronder.', 'Open Sporthouse Hub met de knop hieronder.'],
+        [`Kies "Inloggen met Google" en log in met ${i.email}.`, `Kies <strong>Inloggen met Google</strong> en log in met <strong>${escapeHtml(i.email)}</strong>.`],
+      ]
+  const googleToo = 'Is dit adres een Google-account? Dan kun je ook gewoon "Inloggen met Google" kiezen.'
+  const googleTooHtml = 'Is dit adres een Google-account? Dan kun je ook gewoon <strong>Inloggen met Google</strong> kiezen.'
 
   return {
-    subject: 'Welkom op Sporthouse Hub',
+    subject: 'Je account op Sporthouse Hub',
     text: [
       hello,
       '',
-      'Je hebt toegang gekregen tot Sporthouse Hub, het interne platform van Sporthouse.',
+      'Je hebt een account op Sporthouse Hub, het interne platform van Sporthouse.',
       '',
-      ...howText,
+      'Zo log je in',
+      ...steps.map(([t], n) => `${n + 1}. ${t}`),
       '',
-      `Naar de hub: ${i.loginUrl}`,
+      `Naar Sporthouse Hub: ${i.loginUrl}`,
+      ...(i.viaCode ? ['', googleToo] : []),
       ...(until ? ['', until] : []),
-      ...(i.viaCode ? ['', 'Geef een inlogcode nooit door, ook niet aan iemand van Sporthouse.'] : []),
+      '',
+      ...(i.viaCode ? [noShare] : []),
+      footer,
     ].join('\n'),
     html: layout(`
       <p style="margin:0 0 12px">${escapeHtml(hello)}</p>
-      <p style="margin:0 0 16px">Je hebt toegang gekregen tot Sporthouse Hub, het interne platform van Sporthouse.</p>
-      ${howHtml}
+      <p style="margin:0 0 16px">Je hebt een account op Sporthouse Hub, het interne platform van Sporthouse.</p>
+      <p style="margin:0 0 8px;font-weight:600">Zo log je in</p>
+      <ol style="margin:0 0 16px;padding-left:20px">
+        ${steps.map(([, h]) => `<li style="margin:0 0 4px">${h}</li>`).join('\n        ')}
+      </ol>
       <p style="margin:0 0 16px"><a href="${escapeHtml(i.loginUrl)}" style="display:inline-block;padding:10px 18px;background:#3A913F;color:#fff;text-decoration:none;border-radius:8px;font-weight:600">Naar Sporthouse Hub</a></p>
-      ${until ? `<p style="margin:0 0 8px;font-size:14px;color:#52525b">${escapeHtml(until)}</p>` : ''}
-      ${i.viaCode ? '<p style="margin:0;font-size:12px;color:#71717a">Geef een inlogcode nooit door, ook niet aan iemand van Sporthouse.</p>' : ''}`),
+      ${i.viaCode ? `<p style="margin:0 0 12px;font-size:14px;color:#52525b">${googleTooHtml}</p>` : ''}
+      ${until ? `<p style="margin:0 0 16px;font-size:14px;color:#52525b">${escapeHtml(until)}</p>` : ''}
+      ${i.viaCode ? `<p style="margin:0 0 4px;font-size:12px;color:#71717a">${escapeHtml(noShare)}</p>` : ''}
+      <p style="margin:0;font-size:12px;color:#71717a">${escapeHtml(footer)}</p>`),
   }
 }

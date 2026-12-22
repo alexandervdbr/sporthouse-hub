@@ -14,6 +14,7 @@ import {
   type AccessLevels,
 } from '@/lib/access-roles'
 import type { RoleRow } from '@/components/admin/RolesPage'
+import { isStaffEmail } from '@/lib/staff-domains'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -374,6 +375,11 @@ function InviteModal({ clients, roles, onClose, onInvited }: { clients: ClientOp
   const [mailResult,      setMailResult]      = useState<MailResult | null>(null)
 
   const chosenRole = roles.find(r => r.id === accessRole)
+  // Een adres buiten Sporthouse met een rol zonder codelogin: die persoon
+  // komt alleen binnen als het adres toevallig een Google-account is. Wie
+  // Beheer heeft, krijgt nooit een code (src/lib/login-code.ts).
+  const onlyGoogle = !!chosenRole && email.includes('@') && !isStaffEmail(email)
+    && (chosenRole.levels?.inloggen_met_code !== 'aan' || chosenRole.levels?.beheer === 'aan')
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -465,6 +471,15 @@ function InviteModal({ clients, roles, onClose, onInvited }: { clients: ClientOp
               <div>
                 <label className="block text-xs text-zinc-500 uppercase tracking-wider mb-2">Rol *</label>
                 <RolePicker roles={roles} value={accessRole} onChange={setAccessRole} />
+                {onlyGoogle && (
+                  <div className="flex items-start gap-2 mt-2 px-3 py-2.5 bg-amber-950/30 border border-amber-900/40 rounded-lg">
+                    <AlertCircle size={13} className="text-amber-400 mt-0.5 flex-shrink-0" />
+                    <p className="text-[11px] text-amber-300 leading-relaxed">
+                      Deze persoon kan alleen inloggen als dit adres een Google-account is: voor de rol {chosenRole?.label} staat inloggen met code uit.
+                      Kies een rol waarvoor het aan staat (zoals Stagiair), of zet het aan in Beheer → Rollen.
+                    </p>
+                  </div>
+                )}
                 <p className="text-[10px] text-zinc-600 mt-2">
                   Wat elke rol mag, stel je in onder Rollen. Uitzonderingen voor deze persoon kan je na het uitnodigen toevoegen.
                 </p>

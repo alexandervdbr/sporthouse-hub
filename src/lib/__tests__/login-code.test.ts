@@ -83,19 +83,24 @@ describe('de mails', () => {
     expect(m.text).toContain('Geef deze code nooit door')
   })
 
-  it('de uitnodiging voor een stagiair legt de code uit en noemt de einddatum', () => {
+  it('de uitnodiging voor een stagiair geeft de stappen met de code en noemt de einddatum', () => {
     const m = inviteMail({ name: 'Lien Peeters', email: 'lien@school.be', loginUrl: 'https://hub.example/login', viaCode: true, expiresAt: '2027-06-30' })
+    expect(m.subject).toBe('Je account op Sporthouse Hub')
     expect(m.text).toContain('Hoi Lien,')
-    expect(m.text).toContain('Log in met een code')
-    expect(m.text).toContain('30 juni 2027')
+    expect(m.text).toContain('2. Kies "Log in met een code" en vul lien@school.be in.')
+    expect(m.text).toContain('3. Je ontvangt een mail met een code van 6 cijfers. Vul die in om in te loggen.')
+    expect(m.text).toContain('Je account loopt tot 30 juni 2027.')
     expect(m.text).toContain('https://hub.example/login')
+    expect(m.text).toContain('nooit door')
+    expect(m.html).toContain('<ol')
   })
 
   it('de uitnodiging voor een collega noemt alleen Google', () => {
     const m = inviteMail({ name: '', email: 'jan@sporthouse.be', loginUrl: 'https://hub.example/login', viaCode: false })
     expect(m.text).toContain('Hoi,')
-    expect(m.text).toContain('Inloggen met Google')
+    expect(m.text).toContain('2. Kies "Inloggen met Google" en log in met jan@sporthouse.be.')
     expect(m.text).not.toContain('code')
+    expect(m.text).toContain('no-reply')
   })
 
   it('ontsnapt HTML in de naam', () => {
