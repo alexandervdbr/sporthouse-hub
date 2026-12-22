@@ -3,6 +3,7 @@
 import { useState, useEffect, Fragment } from 'react'
 import { Plus, Trash2, Send, Copy, Check, Loader2, UserPlus, X, AlertCircle } from 'lucide-react'
 import { AsanaEmailLine, useAsanaStatus } from './AsanaEmailLine'
+import { mergePlannerPushed, plannerDone, plannerPushedAfterEdit, type PlannerPushed } from '@/lib/asana-push-state'
 
 interface Row {
   id: string
@@ -11,6 +12,7 @@ interface Row {
   designer: string
   notes: string
   notesOpen: boolean
+  pushed?: PlannerPushed
 }
 
 interface Member {
@@ -213,7 +215,8 @@ export default function ContentPlanner({
     return a.date.localeCompare(b.date)
   })
   const filledRows = rows.filter(r => r.title.trim())
-  const pushableRows = rows.filter(r => r.title.trim() && r.date)
+  const pushableRows = rows.filter(r => r.title.trim() && r.date && !plannerDone(r.pushed))
+  const pushedCount = rows.filter(r => plannerDone(r.pushed)).length
   const memberEmails = new Set(members.map(m => m.contact_email))
   const availableContacts = teamContacts.filter(c => c.email && !memberEmails.has(c.email))
   const canPush =
@@ -235,7 +238,7 @@ export default function ContentPlanner({
   }
 
   function updateRow(id: string, field: keyof Row, value: string | boolean) {
-    setRows(prev => prev.map(r => (r.id === id ? { ...r, [field]: value } : r)))
+    setRows(prev => prev.map(r => (r.id === id ? { ...r, [field]: value, pushed: plannerPushedAfterEdit(r.pushed, field) } : r)))
   }
 
   function deleteRow(id: string) {
@@ -281,6 +284,7 @@ export default function ContentPlanner({
   // Asana push
   async function handlePush() {
     if (!canPush) return
+    const sent = pushableRows
     setPushing(true)
     setPushResults(null)
     setPushError(null)
@@ -290,11 +294,12 @@ export default function ContentPlanner({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           clientId,
-          rows: pushableRows.map(r => ({
+          rows: sent.map(r => ({
             date: r.date,
             title: r.title,
             designer: r.designer,
             notes: r.notes,
+            pushed: r.pushed,
           })),
         }),
       })
@@ -302,10 +307,16 @@ export default function ContentPlanner({
       if (!res.ok || data.error) {
         setPushError(data.error ?? 'Er is iets misgelopen.')
       } else {
-        setPushResults(data.results)
+        const results = data.results as RowResult[]
+        const byId = new Map(sent.map((r, i) => [r.id, results[i]]))
+        setRows(prev => prev.map(r => {
+          const result = byId.get(r.id)
+          return result ? { ...r, pushed: mergePlannerPushed(r.pushed, result) } : r
+        }))
+        setPushResults(results)
       }
     } catch {
-      setPushError('Verbindingsfout. Probeer opnieuw.')
+      setPushError('Verbindingsfout. Kijk in Asana na of er al taken zijn aangemaakt voor je opnieuw pusht.')
     } finally {
       setPushing(false)
     }
@@ -778,6 +789,11 @@ export default function ContentPlanner({
                   >
                     <Trash2 size={14} /> Planning wissen
                   </button>
+                  {pushedCount > 0 && (
+                    <span className="text-xs text-zinc-500">
+                      {pushedCount} {pushedCount === 1 ? 'post staat' : 'posts staan'} al in Asana en {pushedCount === 1 ? 'wordt' : 'worden'} overgeslagen
+                    </span>
+                  )}
                 </div>
               </>
             )}
