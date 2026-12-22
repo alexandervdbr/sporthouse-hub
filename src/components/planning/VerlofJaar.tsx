@@ -6,7 +6,7 @@ import {
   MAAND_KORT, dagenLabel, druktePerDag, maandVenster, maandenVan, overlapt, periodeLabel, piek, reeksen, vanDagNr,
   type Drukte, type Periode, type VerlofDag,
 } from '@/lib/planning-verlof'
-import { drukteKleur, periodeTitel } from './VerlofTijdlijn'
+import { drukteKleur, periodeAchtergrond, periodeTitel } from './VerlofTijdlijn'
 
 const NAAM_BREEDTE = 176
 const LEEG_BREEDTE = 44
@@ -14,11 +14,11 @@ const LEEG_BREEDTE = 44
 // Verlof over een maandgrens: van kolom i tot en met j, op een vrije lijn.
 interface Over extends Periode { i: number; j: number; lijn: number }
 
-export function PeriodeBlokje({ periode, kleur, vandaag }: { periode: Periode; kleur: string; vandaag: number }) {
+export function PeriodeBlokje({ periode, kleuren, vandaag }: { periode: Periode; kleuren: Record<string, string>; vandaag: number }) {
   return (
     <span title={periodeTitel(periode)}
       className="rounded px-1.5 py-0.5 text-[11px] leading-tight font-medium tabular-nums text-white whitespace-nowrap"
-      style={{ backgroundColor: kleur, opacity: periode.tot < vandaag ? 0.6 : 1 }}>
+      style={{ background: periodeAchtergrond(periode, kleuren), opacity: periode.tot < vandaag ? 0.6 : 1 }}>
       {periodeLabel(periode)}
     </span>
   )
@@ -193,11 +193,11 @@ export default function VerlofJaar({ year, onZoom, people, dagen, perPersoon, to
                   <div className="flex-1 min-w-0 py-1 gap-y-1 content-center" style={raster}>
                     {rij?.perMaand.map((ps, i) => ps.length > 0 && (
                       <div key={i} style={{ gridColumn: i + 1, gridRow: 1 }} className="min-w-0 px-1 flex flex-wrap content-center gap-1">
-                        {ps.map(per => <PeriodeBlokje key={`${per.van}${per.helft}`} periode={per} kleur={kleuren[per.status]} vandaag={vandaag} />)}
+                        {ps.map(per => <PeriodeBlokje key={`${per.van}${per.helft}`} periode={per} kleuren={kleuren} vandaag={vandaag} />)}
                       </div>
                     ))}
                     {rij?.over.map(per => (
-                      <OverMaanden key={per.van} periode={per} kleur={kleuren[per.status]} voorbij={per.tot < vandaag}
+                      <OverMaanden key={per.van} periode={per} kleuren={kleuren} voorbij={per.tot < vandaag}
                         uitVorig={per.van < begin} naarVolgend={per.tot > einde} />
                     ))}
                   </div>
@@ -217,9 +217,9 @@ export default function VerlofJaar({ year, onZoom, people, dagen, perPersoon, to
 // Over twee maanden ligt het blok precies op de grens ertussen; over meer
 // maanden loopt het van de eerste tot in de laatste. Loopt het verlof het jaar
 // uit, dan ligt het tegen de rand.
-function OverMaanden({ periode: p, kleur, voorbij, uitVorig, naarVolgend }: {
+function OverMaanden({ periode: p, kleuren, voorbij, uitVorig, naarVolgend }: {
   periode: Over
-  kleur: string
+  kleuren: Record<string, string>
   voorbij: boolean
   uitVorig: boolean
   naarVolgend: boolean
@@ -237,7 +237,7 @@ function OverMaanden({ periode: p, kleur, voorbij, uitVorig, naarVolgend }: {
       style={{
         ...plaats, gridRow: p.lijn + 1,
         borderRadius: `${l}px ${r}px ${r}px ${l}px`,
-        backgroundColor: kleur, opacity: voorbij ? 0.6 : 1,
+        background: periodeAchtergrond(p, kleuren), opacity: voorbij ? 0.6 : 1,
       }}>
       {periodeLabel(p)}
     </span>

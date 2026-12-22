@@ -32,11 +32,14 @@ export interface VerlofDag {
 // Eén aaneengesloten stuk verlof, van de eerste tot en met de laatste dag. Mag
 // over een maand- of jaargrens lopen: het is één periode, dus één balk.
 export interface Periode {
-  status: string
   helft: VerlofHelft
   van: number
   tot: number
+  stukken: Stuk[]
 }
+
+// Opeenvolgende dagen van dezelfde soort binnen een periode.
+export interface Stuk { status: string; van: number; tot: number }
 
 export interface Drukte { max: number; dagen: number[] }
 
@@ -115,22 +118,22 @@ export function reeksen(nrs: number[]): number[][] {
   return out
 }
 
-// De periodes van één persoon. Een halve dag blijft apart staan, anders
-// verdwijnt de helft in de reeks. Een feestdag midden in verlof breekt de
-// periode niet: verlof op 24 en 28, feestdag op 25, is weg van 24 tot 28.
+// De periodes van één persoon: alles wat aansluit is één periode, ook als het
+// deels verlof en deels recup is. De vraag is wanneer iemand weg is; welke
+// soort het was blijft per stuk bewaard. Een halve dag blijft apart staan,
+// want dan is iemand niet de hele dag weg.
 export function periodes(dagen: VerlofDag[]): Periode[] {
   const out: Periode[] = []
   for (const d of dagen) {
     const p = out[out.length - 1]
-    if (p && p.helft === 'dag' && d.helft === 'dag' && p.status === d.status && sluitAan(p.tot, d.nr)) p.tot = d.nr
-    else {
-      const voor = out[out.length - 2]
-      if (p?.status === 'FEESTDAG' && voor && voor.helft === 'dag' && d.helft === 'dag' && voor.status === d.status
-        && sluitAan(voor.tot, p.van) && sluitAan(p.tot, d.nr)) {
-        out.pop()
-        voor.tot = d.nr
-      } else out.push({ status: d.status, helft: d.helft, van: d.nr, tot: d.nr })
+    if (!p || p.helft !== 'dag' || d.helft !== 'dag' || !sluitAan(p.tot, d.nr)) {
+      out.push({ helft: d.helft, van: d.nr, tot: d.nr, stukken: [{ status: d.status, van: d.nr, tot: d.nr }] })
+      continue
     }
+    const stuk = p.stukken[p.stukken.length - 1]
+    p.tot = d.nr
+    if (stuk.status === d.status) stuk.tot = d.nr
+    else p.stukken.push({ status: d.status, van: d.nr, tot: d.nr })
   }
   return out
 }
@@ -173,11 +176,11 @@ export function dagenLabel(nrs: number[]): string {
 }
 
 // "25–29", of "26 nov – 1 dec" als de periode over een maandgrens loopt.
-export function periodeLabel(p: Periode): string {
+export function periodeLabel(p: { van: number; tot: number; helft?: VerlofHelft }): string {
   const a = vanDagNr(p.van)
   const b = vanDagNr(p.tot)
   if (a.month === b.month && a.year === b.year) {
-    return dagenLabel([p.van, p.tot]) + (p.helft === 'dag' ? '' : ' ½')
+    return dagenLabel([p.van, p.tot]) + (!p.helft || p.helft === 'dag' ? '' : ' ½')
   }
   const kort = (d: { day: number; month: number }) => `${d.day} ${MAAND_KORT[d.month - 1]}`
   return `${kort(a)} – ${kort(b)}`

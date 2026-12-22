@@ -16,9 +16,24 @@ function datum(nr: number) {
 }
 
 export function periodeTitel(p: Periode): string {
-  const naam = p.status[0] + p.status.slice(1).toLowerCase()
+  const naam = (status: string) => status[0] + status.slice(1).toLowerCase()
   const wanneer = p.van === p.tot ? datum(p.van) : `${datum(p.van)} t.e.m. ${datum(p.tot)}`
-  return `${naam}: ${wanneer}${HELFT_TEKST[p.helft]}`
+  if (p.stukken.length === 1) return `${naam(p.stukken[0].status)}: ${wanneer}${HELFT_TEKST[p.helft]}`
+  return `${wanneer}\n${p.stukken.map(s => `${naam(s.status)}: ${periodeLabel(s)}`).join('\n')}`
+}
+
+// Eén kleur, of naar verhouding verdeeld als een periode uit meer soorten
+// bestaat. Een overbrugd weekend krijgt de kleur van wat ervoor komt, behalve
+// na een feestdag: die is maar één dag.
+export function periodeAchtergrond(p: Periode, kleuren: Record<string, string>, van = p.van, tot = p.tot): string {
+  if (p.stukken.length === 1) return kleuren[p.stukken[0].status]
+  const pct = (nr: number) => `${(Math.min(Math.max((nr - van) / (tot - van + 1), 0), 1) * 100).toFixed(2)}%`
+  const einde = (i: number) => {
+    const s = p.stukken[i]
+    return s.status === 'FEESTDAG' ? s.tot + 1 : p.stukken[i + 1]?.van ?? p.tot + 1
+  }
+  const delen = p.stukken.map((s, i) => `${kleuren[s.status]} ${pct(i === 0 ? s.van : einde(i - 1))} ${pct(einde(i))}`)
+  return `linear-gradient(90deg, ${delen.join(', ')})`
 }
 
 // Pas kleur vanaf twee mensen, en feller naarmate een groter deel van de
@@ -138,7 +153,7 @@ export default function VerlofTijdlijn({ year, maand, people, dagen, perPersoon,
                 <div className="relative flex-1 overflow-hidden">
                   {(perPersoon.get(p.id) ?? []).filter(per => overlapt(per, van, tot)).map(per => (
                     <Balk key={`${per.van}${per.helft}`} periode={per} van={van} tot={tot} plaats={plaats}
-                      kleur={kleuren[per.status]} voorbij={per.tot < vandaag} />
+                      kleuren={kleuren} voorbij={per.tot < vandaag} />
                   ))}
                 </div>
               </div>
@@ -156,12 +171,12 @@ export default function VerlofTijdlijn({ year, maand, people, dagen, perPersoon,
 // Loopt de periode verder dan wat in beeld is, dan loopt de balk tot tegen de
 // rand, zonder afgeronde hoek. Een halve dag is een halve balk: boven is de
 // voormiddag, onder de namiddag.
-function Balk({ periode: p, van, tot, plaats, kleur, voorbij }: {
+function Balk({ periode: p, van, tot, plaats, kleuren, voorbij }: {
   periode: Periode
   van: number
   tot: number
   plaats: (a: number, b: number) => { left: string; width: string }
-  kleur: string
+  kleuren: Record<string, string>
   voorbij: boolean
 }) {
   const a = Math.max(p.van, van)
@@ -174,7 +189,7 @@ function Balk({ periode: p, van, tot, plaats, kleur, voorbij }: {
     <div title={periodeTitel(p)}
       className="absolute flex items-center justify-center overflow-hidden text-[10px] font-semibold tabular-nums text-white whitespace-nowrap"
       style={{
-        ...plaats(a, b), backgroundColor: kleur, opacity: voorbij ? 0.45 : 1,
+        ...plaats(a, b), background: periodeAchtergrond(p, kleuren, a, b), opacity: voorbij ? 0.45 : 1,
         top: p.helft === 'nm' ? 14 : 5, bottom: p.helft === 'vm' ? 14 : 5,
         borderRadius: `${links}px ${rechts}px ${rechts}px ${links}px`,
       }}>
