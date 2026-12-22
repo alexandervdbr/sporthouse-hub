@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   dagNr, vanDagNr, verlofDagen, periodesPerMaand, periodeLabel, druktePerMaand,
-  twaalfMaanden, schuifMaand, maandenFilter, dagenLabel, reeksen, type VerlofRij,
+  dagenLabel, reeksen, type VerlofRij,
 } from '@/lib/planning-verlof'
 
 const rij = (year: number, month: number, day: number, extra: Partial<VerlofRij> = {}): VerlofRij =>
@@ -64,17 +64,7 @@ describe('druktePerMaand', () => {
   })
 })
 
-describe('maanden', () => {
-  it('schuift over de jaargrens, in beide richtingen', () => {
-    expect(schuifMaand({ year: 2026, month: 12 }, 1)).toEqual({ year: 2027, month: 1 })
-    expect(schuifMaand({ year: 2027, month: 1 }, -1)).toEqual({ year: 2026, month: 12 })
-  })
-
-  it('filtert per jaar op het stuk in beeld', () => {
-    expect(maandenFilter(twaalfMaanden({ year: 2026, month: 12 })))
-      .toBe('and(year.eq.2026,month.gte.12,month.lte.12),and(year.eq.2027,month.gte.1,month.lte.11)')
-  })
-
+describe('dagNr', () => {
   it('rekent dagnummers heen en terug', () => {
     expect(vanDagNr(dagNr(2027, 3, 28))).toEqual({ year: 2027, month: 3, day: 28, weekdag: 0 })
   })

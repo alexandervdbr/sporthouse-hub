@@ -1,5 +1,5 @@
-// Het tabblad Verlof: wie is er de komende twaalf maanden weg, en wanneer
-// zijn dat er veel tegelijk. Alleen lezen — verlof ingeven gebeurt in de
+// Het tabblad Verlof: wie is er dit jaar weg, en wanneer zijn dat er
+// veel tegelijk. Alleen lezen — verlof ingeven gebeurt in de
 // planning zelf, dit maakt van die losse dagen periodes.
 
 import { splitThuis } from './planning-status'
@@ -60,22 +60,8 @@ function maandVan(nr: number): string {
   return maandSleutel(vanDagNr(nr))
 }
 
-export function schuifMaand(m: Maand, delta: number): Maand {
-  const i = m.year * 12 + (m.month - 1) + delta
-  return { year: Math.floor(i / 12), month: (i % 12) + 1 }
-}
-
-export function twaalfMaanden(start: Maand): Maand[] {
-  return Array.from({ length: 12 }, (_, i) => schuifMaand(start, i))
-}
-
-// Als .or()-filter voor PostgREST: per jaar het stuk dat in beeld is.
-export function maandenFilter(maanden: Maand[]): string {
-  const perJaar = new Map<number, number[]>()
-  for (const m of maanden) perJaar.set(m.year, [...(perJaar.get(m.year) ?? []), m.month])
-  return [...perJaar.entries()]
-    .map(([y, ms]) => `and(year.eq.${y},month.gte.${Math.min(...ms)},month.lte.${Math.max(...ms)})`)
-    .join(',')
+export function maandenVan(year: number): Maand[] {
+  return Array.from({ length: 12 }, (_, i) => ({ year, month: i + 1 }))
 }
 
 // Eén dag per rij. Verlof in de voormiddag en recup in de namiddag is samen

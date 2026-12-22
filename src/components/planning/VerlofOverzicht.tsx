@@ -8,8 +8,8 @@ import type { PlanningPreset } from '@/lib/planning-presets'
 import { fetchAllRows } from '@/lib/planning-paginate'
 import { statusFilter } from '@/lib/planning-like'
 import {
-  VERLOF_STATUSSEN, dagNr, dagenLabel, druktePerMaand, maandSleutel, maandenFilter, periodeLabel,
-  periodesPerMaand, reeksen, schuifMaand, twaalfMaanden, vanDagNr, verlofDagen,
+  VERLOF_STATUSSEN, dagNr, dagenLabel, druktePerMaand, maandSleutel, maandenVan, periodeLabel,
+  periodesPerMaand, reeksen, vanDagNr, verlofDagen,
   type Drukte, type Maand, type Periode, type VerlofDag, type VerlofRij,
 } from '@/lib/planning-verlof'
 
@@ -19,11 +19,6 @@ const VERS_MS = 60_000
 
 const KLEUR_TERUGVAL: Record<string, string> = { VERLOF: '#be185d', RECUP: '#7c3aed' }
 const HELFT_TEKST = { dag: '', vm: ' (voormiddag)', nm: ' (namiddag)' } as const
-
-function dezeMaand(): Maand {
-  const d = new Date()
-  return { year: d.getFullYear(), month: d.getMonth() + 1 }
-}
 
 function maandNaam(m: Maand) {
   return `${DUTCH_MONTHS[m.month - 1]} ${m.year}`
@@ -51,7 +46,7 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
   // Telt op bij elke eigen wijziging in de planning.
   wijzigingen: number
 }) {
-  const [start, setStart] = useState<Maand>(dezeMaand)
+  const [year, setYear] = useState(() => new Date().getFullYear())
   const [zoek, setZoek] = useState('')
   const [open, setOpen] = useState<Maand | null>(null)
   const [dagen, setDagen] = useState<VerlofDag[]>([])
@@ -60,15 +55,15 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
   const [herlaad, setHerlaad] = useState(0)
   const geladen = useRef<{ sleutel: string; op: number } | null>(null)
 
-  const maanden = useMemo(() => twaalfMaanden(start), [start])
+  const maanden = useMemo(() => maandenVan(year), [year])
   const vandaag = (() => { const d = new Date(); return dagNr(d.getFullYear(), d.getMonth() + 1, d.getDate()) })()
 
-  // Eén gefilterde vraag bij het openen of verschuiven. Geen timer.
+  // Eén gefilterde vraag bij het openen of bij een ander jaar. Geen timer.
   useEffect(() => {
     if (!actief) return
-    const sleutel = `${maandSleutel(maanden[0])}|${wijzigingen}|${herlaad}`
+    const sleutel = `${year}|${wijzigingen}|${herlaad}`
     if (geladen.current?.sleutel === sleutel && Date.now() - geladen.current.op < VERS_MS) {
-      // Kan een afgebroken ophaling van een andere maand opvolgen.
+      // Kan een afgebroken ophaling van een ander jaar opvolgen.
       setLoading(false)
       return
     }
@@ -78,7 +73,7 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
     fetchAllRows<VerlofRij>(() =>
       supabase.from('planning_entries')
         .select('year, month, day, contact_id, value, value_pm')
-        .or(maandenFilter(maanden))
+        .eq('year', year)
         .or(`${statusFilter('value', VERLOF_STATUSSEN)},${statusFilter('value_pm', VERLOF_STATUSSEN)}`)
         .order('id', { ascending: true })
     )
@@ -90,14 +85,14 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
       .catch(e => {
         if (weg) return
         console.error('Verlofoverzicht ophalen mislukt:', e)
-        // Niet het vorige venster laten staan onder nieuwe maandkoppen.
+        // Niet het vorige jaar laten staan onder nieuwe maandkoppen.
         geladen.current = null
         setDagen([])
         setError(true)
       })
       .finally(() => { if (!weg) setLoading(false) })
     return () => { weg = true }
-  }, [actief, maanden, wijzigingen, herlaad, supabase])
+  }, [actief, year, wijzigingen, herlaad, supabase])
 
   const kleuren = useMemo(() => Object.fromEntries(VERLOF_STATUSSEN.map(s =>
     [s, presets.find(p => p.name.toUpperCase() === s)?.color ?? KLEUR_TERUGVAL[s]])), [presets])
@@ -130,8 +125,7 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
 
   // Wie in twee afdelingen staat, komt in de lijst per maand maar één keer.
   const uniek = useMemo(() => [...new Map(people.map(p => [p.id, p])).values()], [people])
-  const nu = dezeMaand()
-  const isNu = maandSleutel(start) === maandSleutel(nu)
+  const ditJaar = new Date().getFullYear()
   const periodesVan = (p: Person, m: Maand) => perPersoon.get(p.id)?.get(maandSleutel(m)) ?? []
 
   const knop = 'tap-target w-8 h-8 flex items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-sh-grey hover:border-zinc-700 transition-colors'
@@ -139,13 +133,13 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
   return (
     <div className="flex flex-col h-full gap-3">
       <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
-        <button onClick={() => setStart(s => schuifMaand(s, -1))} aria-label="Maand terug" className={knop}><ChevronLeft size={15} /></button>
-        <span className="text-sm font-medium text-zinc-200">{maandNaam(maanden[0])} – {maandNaam(maanden[11])}</span>
-        <button onClick={() => setStart(s => schuifMaand(s, 1))} aria-label="Maand vooruit" className={knop}><ChevronRight size={15} /></button>
-        {!isNu && (
-          <button onClick={() => setStart(dezeMaand())}
+        <button onClick={() => setYear(y => y - 1)} aria-label="Vorig jaar" className={knop}><ChevronLeft size={15} /></button>
+        <span className="min-w-[3rem] text-center text-sm font-medium tabular-nums text-zinc-200">{year}</span>
+        <button onClick={() => setYear(y => y + 1)} aria-label="Volgend jaar" className={knop}><ChevronRight size={15} /></button>
+        {year !== ditJaar && (
+          <button onClick={() => setYear(ditJaar)}
             className="px-3 py-1.5 rounded-lg text-sm font-medium bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-sh-grey hover:border-zinc-700 transition-colors">
-            Vandaag
+            Dit jaar
           </button>
         )}
         <div className="relative hidden lg:block w-56">
@@ -189,7 +183,6 @@ export default function VerlofOverzicht({ supabase, people, presets, actief, wij
                   <span className="block h-full px-2 py-1.5" style={{ backgroundColor: kleur }}>
                     <span className="block text-[11px] font-semibold text-zinc-300">
                       {DUTCH_MONTHS[m.month - 1]}
-                      {m.month === 1 && <span className="ml-1 font-normal text-zinc-500">{m.year}</span>}
                     </span>
                     <DrukteTekst drukte={d} />
                   </span>
