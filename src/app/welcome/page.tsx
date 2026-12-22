@@ -204,7 +204,6 @@ export default async function WelcomePage() {
             <ToolTag label="Asana" sub="Hier plannen we onze taken in. Ook jij krijgt toegang." />
             <ToolTag label="Mijn gedacht!" sub="Onze verzameling Instagram-posts en reels, voor als je inspiratie zoekt. Je vindt ze in de Hub." />
             <ToolTag label="Pré-assist" sub="Hier dien je content en inspiratie in voor de volgende sessie. Ook in de Hub." />
-            <ToolTag label="Google Workspace" sub="Mail, Drive, Docs en Sheets voor het dagelijkse werk." />
             <ToolTag label="Google Photos" sub="Onze foto’s, met een snelkoppeling in het menu van de Hub." />
             <ToolTag label="WhatsApp" sub="Voor snel overleg en updates met het team." />
           </div>
