@@ -67,11 +67,21 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
   const isRecordingRef  = useRef(false)
   const timerRef        = useRef<ReturnType<typeof setInterval> | null>(null)
   const durationRef     = useRef(0)
+  const interimRef      = useRef('')
 
   // ── Stop ───────────────────────────────────────────────────────────────────
   const stopRecording = useCallback(() => {
     isRecordingRef.current = false
-    try { recognitionRef.current?.stop() } catch {}
+    if (recognitionRef.current) {
+      // Wat nog als voorlopige tekst op het scherm stond, hoort bij het
+      // transcript. Daarna niet meer luisteren, anders komt dezelfde zin er bij
+      // het afsluiten een tweede keer in.
+      recognitionRef.current.onresult = null
+      const rest = interimRef.current.trim()
+      if (rest) setFinalTranscript(prev => prev + rest + ' ')
+      interimRef.current = ''
+      try { recognitionRef.current.stop() } catch {}
+    }
     recognitionRef.current = null
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null }
     setInterimTranscript('')
@@ -80,13 +90,12 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
 
   // ── Start ──────────────────────────────────────────────────────────────────
   function startRecording(cid: string, cname: string) {
+    // Er is maar één opname tegelijk. Een tweede starten wiste de eerste.
+    if (isRecordingRef.current) {
+      setError('Er loopt al een opname. Stop die eerst.')
+      return
+    }
     setError(null)
-    setClientId(cid)
-    setClientName(cname)
-    setFinalTranscript('')
-    setInterimTranscript('')
-    setDuration(0)
-    durationRef.current = 0
 
     type Win = Window & {
       webkitSpeechRecognition?: new () => ISpeechRecognition
@@ -97,6 +106,14 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
       setError('Web Speech API wordt niet ondersteund. Gebruik Chrome of Edge.')
       return
     }
+
+    setClientId(cid)
+    setClientName(cname)
+    setFinalTranscript('')
+    setInterimTranscript('')
+    interimRef.current = ''
+    setDuration(0)
+    durationRef.current = 0
 
     const recognition = new SR()
     recognition.continuous     = true
@@ -110,6 +127,7 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
         if (r.isFinal) setFinalTranscript(prev => prev + r[0].transcript + ' ')
         else interim += r[0].transcript
       }
+      interimRef.current = interim
       setInterimTranscript(interim)
     }
 
@@ -145,6 +163,9 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     try {
       recognition.start()
     } catch {
+      isRecordingRef.current = false
+      recognitionRef.current = null
+      setStage('idle')
       setError('Kon microfoon niet starten. Controleer de toestemming.')
       return
     }
@@ -192,16 +213,19 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   // ── Warn before closing browser tab ────────────────────────────────────────
+  // Ook na het stoppen: zolang het transcript niet bewaard is, staat het nergens
+  // anders dan hier.
+  const hasUnsavedTranscript = stage === 'stopped' && finalTranscript.trim() !== ''
   useEffect(() => {
     function handleBeforeUnload(e: BeforeUnloadEvent) {
-      if (isRecordingRef.current) {
+      if (isRecordingRef.current || hasUnsavedTranscript) {
         e.preventDefault()
         e.returnValue = ''
       }
     }
     window.addEventListener('beforeunload', handleBeforeUnload)
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-  }, [])
+  }, [hasUnsavedTranscript])
 
   return (
     <RecordingContext.Provider value={{

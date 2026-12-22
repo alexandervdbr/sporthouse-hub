@@ -41,7 +41,7 @@ function SummaryBlock({ text }: { text: string }) {
   )
 }
 
-type LocalStage = 'idle' | 'summarizing' | 'done'
+type LocalStage = 'idle' | 'summarizing' | 'failed' | 'done'
 
 export default function MeetingRecorder({ clientId, clientName }: Props) {
   const recording = useRecording()
@@ -53,6 +53,7 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
   const [saving,     setSaving]     = useState(false)
   const [saved,      setSaved]      = useState(false)
   const [copied,     setCopied]     = useState(false)
+  const [saveError,  setSaveError]  = useState('')
 
   // Als recording stopt (bijv. via floating bar) en er is een transcript → start samenvatting
   useEffect(() => {
@@ -78,23 +79,31 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
       setSummary(data.summary)
       setLocalStage('done')
     } catch {
-      setLocalStage('idle')
-      recording.reset()
+      // Het transcript blijft staan: een opname van anderhalf uur mag niet
+      // verdwijnen omdat de samenvatting even niet lukt.
+      setLocalStage('failed')
     }
   }
 
   function handleStart() {
+    const unsaved = recording.stage === 'stopped' && recording.finalTranscript.trim() !== ''
+    if (unsaved && !confirm(`Het transcript van ${recording.clientName ?? 'de vorige opname'} is nog niet opgeslagen. Toch een nieuwe opname starten? Dan is het weg.`)) return
     recording.startRecording(clientId, clientName)
   }
 
   async function handleStop() {
     const transcript = recording.finalTranscript + recording.interimTranscript
+    if (!transcript.trim()) {
+      recording.reset()
+      return
+    }
     recording.stopRecording()
     await handleSummarize(transcript)
   }
 
   async function handleSave() {
     setSaving(true)
+    setSaveError('')
     try {
       const res = await fetch('/api/meetings', {
         method:  'POST',
@@ -111,13 +120,13 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
       recording.reset()
       setTimeout(() => router.push(`/clients/${clientId}/meetings`), 1200)
     } catch {
-      // keep current state
+      setSaveError('Opslaan mislukt. Je transcript staat nog hier: probeer opnieuw of kopieer het.')
     }
     setSaving(false)
   }
 
   async function handleCopy() {
-    await navigator.clipboard.writeText(summary)
+    await navigator.clipboard.writeText(summary || recording.finalTranscript)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -156,8 +165,10 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
   }
 
   function handleReset() {
+    if (!saved && !confirm('Deze vergadering is nog niet opgeslagen. Toch verdergaan? Dan is ze weg.')) return
     setLocalStage('idle')
     setSummary('')
+    setSaveError('')
     setSaved(false)
     setCopied(false)
     recording.reset()
@@ -165,6 +176,7 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
 
   // Bepaal de weergave-stage
   const isRecordingThis = recording.stage === 'recording' && recording.clientId === clientId
+  const isRecordingOther = recording.stage === 'recording' && recording.clientId !== clientId
 
   return (
     <div className="space-y-6">
@@ -201,9 +213,15 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
             <p className="text-sm font-medium text-sh-grey">Klaar om op te nemen</p>
             <p className="text-xs text-zinc-600 mt-1">Werkt in Chrome en Edge · Max 1,5 uur · Microfoon vereist</p>
           </div>
+          {isRecordingOther && (
+            <p className="text-xs text-amber-400 text-center px-4">
+              Er loopt al een opname voor {recording.clientName ?? 'een andere klant'}. Stop die eerst via de balk bovenaan.
+            </p>
+          )}
           <button
             onClick={handleStart}
-            className="px-5 py-2.5 rounded-lg text-sm font-medium text-white transition-colors"
+            disabled={isRecordingOther}
+            className="px-5 py-2.5 rounded-lg text-sm font-medium text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             style={{ backgroundColor: '#3A913F' }}
           >
             Start opname
@@ -265,6 +283,53 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
         </div>
       )}
 
+      {/* SAMENVATTEN MISLUKT */}
+      {localStage === 'failed' && (
+        <div className="space-y-4">
+          <div className="flex items-start gap-2.5 px-4 py-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
+            <AlertCircle size={14} className="text-amber-400 flex-shrink-0 mt-0.5" />
+            <p className="text-sm text-amber-400">
+              De samenvatting is mislukt. Je transcript is er nog: probeer opnieuw of sla het op zonder samenvatting.
+            </p>
+          </div>
+          <div className="px-4 py-3 bg-zinc-900/60 border border-zinc-800 rounded-xl max-h-60 overflow-y-auto">
+            <p className="text-sm text-zinc-400 leading-relaxed whitespace-pre-wrap">{recording.finalTranscript}</p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={() => handleSummarize(recording.finalTranscript)}
+              disabled={saving || saved}
+              className="px-4 py-2 text-sm font-medium text-white rounded-lg disabled:opacity-60 transition-colors"
+              style={{ backgroundColor: '#3A913F' }}
+            >
+              Opnieuw samenvatten
+            </button>
+            <button
+              onClick={handleSave}
+              disabled={saving || saved}
+              className="flex items-center gap-2 px-4 py-2 text-sm text-zinc-400 hover:text-sh-grey bg-zinc-900 border border-zinc-800 rounded-lg hover:border-zinc-700 disabled:opacity-60 transition-colors"
+            >
+              {saved ? <Check size={13} /> : saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
+              {saved ? 'Opgeslagen' : saving ? 'Opslaan...' : 'Opslaan zonder samenvatting'}
+            </button>
+            <button
+              onClick={handleCopy}
+              className="flex items-center gap-2 px-4 py-2 text-sm text-zinc-400 hover:text-sh-grey bg-zinc-900 border border-zinc-800 rounded-lg hover:border-zinc-700 transition-colors"
+            >
+              {copied ? <Check size={13} /> : <Copy size={13} />}
+              {copied ? 'Gekopieerd' : 'Kopieer transcript'}
+            </button>
+            <button
+              onClick={handleReset}
+              className="ml-auto text-xs text-zinc-600 hover:text-zinc-400 transition-colors"
+            >
+              Nieuwe opname
+            </button>
+          </div>
+          {saveError && <p className="text-sm text-red-400">{saveError}</p>}
+        </div>
+      )}
+
       {/* DONE */}
       {localStage === 'done' && (
         <div className="space-y-4">
@@ -306,6 +371,7 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
               Nieuwe opname
             </button>
           </div>
+          {saveError && <p className="text-sm text-red-400">{saveError}</p>}
         </div>
       )}
     </div>
