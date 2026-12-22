@@ -28,6 +28,7 @@ import MyMonthWeeks from './MyMonthWeeks'
 import TeamMonthGrid from './TeamMonthGrid'
 import MobileTeamDayStepper from './MobileTeamDayStepper'
 import PlanningStats from './PlanningStats'
+import VerlofOverzicht from './VerlofOverzicht'
 import Toast, { type ToastData } from '@/components/materiaal/Toast'
 
 const norm = normName
@@ -44,7 +45,7 @@ interface TeamContact {
   active?: boolean
 }
 
-type Tab = 'mijn' | 'team' | 'stats'
+type Tab = 'mijn' | 'team' | 'verlof' | 'stats'
 type TeamViewMode = 'week' | 'month'
 
 // How often the background poll brings every visible month up to date, and —
@@ -112,15 +113,21 @@ export default function PlanningApp() {
   // opent elke keer een jaar planning op. Vandaar deze vlag — nul verzoeken tot
   // de eerste klik, daarna nul verzoeken bij elke volgende.
   const [statsOoitOpen, setStatsOoitOpen] = useState(false)
+  // Zelfde aanpak voor Verlof.
+  const [verlofOoitOpen, setVerlofOoitOpen] = useState(false)
+  // Telt op bij elke gelukte eigen wijziging, zodat Verlof weet dat zijn
+  // cijfers verouderd zijn zonder bij elke tabwissel opnieuw op te halen.
+  const [wijzigingen, setWijzigingen] = useState(0)
   const kiesTab = useCallback((t: Tab) => {
     setTab(t)
+    if (t === 'verlof') setVerlofOoitOpen(true)
     if (t === 'stats') setStatsOoitOpen(true)
   }, [])
 
   useEffect(() => {
     try {
       const stored = localStorage.getItem('planning-active-tab')
-      if (stored === 'mijn' || stored === 'team' || stored === 'stats') kiesTab(stored)
+      if (stored === 'mijn' || stored === 'team' || stored === 'verlof' || stored === 'stats') kiesTab(stored)
     } catch { /* private browsing */ }
   }, [kiesTab])
   useEffect(() => {
@@ -1257,7 +1264,7 @@ export default function PlanningApp() {
       })
     }
 
-    if (errors.length === 0) return true
+    if (errors.length === 0) { setWijzigingen(n => n + 1); return true }
 
     console.error('Planning opslaan mislukt:', errors)
     applyLocal(before)
@@ -1367,11 +1374,11 @@ export default function PlanningApp() {
 
   return (
     <div className="flex flex-col h-full gap-3">
-      {/* Period navigation — shared by Mijn/Team; Statistieken has its own
-          jaar/maand controls (a report over a chosen period, not "the
+      {/* Period navigation — shared by Mijn/Team; Verlof and Statistieken have
+          their own controls (a report over a chosen period, not "the
           currently visible week/month"), so this stays hidden there. */}
       <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
-        {tab !== 'stats' && (
+        {tab !== 'stats' && tab !== 'verlof' && (
           <>
             <button onClick={goPrev} aria-label={usingWeekNav ? 'Vorige week' : 'Vorige maand'}
               className="tap-target w-8 h-8 flex items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-sh-grey hover:border-zinc-700 transition-colors">
@@ -1456,16 +1463,16 @@ export default function PlanningApp() {
           permissie (of voor beheerders) — geen aparte plek onder Beheer,
           gewoon een normale tab die je per persoon kan toekennen. */}
       <div className="flex items-center gap-1 border-b border-zinc-800 flex-shrink-0">
-        {(canSeeStats ? (['mijn', 'team', 'stats'] as Tab[]) : (['mijn', 'team'] as Tab[])).map(t => (
+        {(canSeeStats ? (['mijn', 'team', 'verlof', 'stats'] as Tab[]) : (['mijn', 'team', 'verlof'] as Tab[])).map(t => (
           <button
             key={t}
             onClick={() => kiesTab(t)}
-            className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+            className={`px-2.5 sm:px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
               tab === t ? 'text-sh-grey' : 'text-zinc-500 hover:text-zinc-300 border-transparent'
             }`}
             style={tab === t ? { borderColor: '#3A913F' } : undefined}
           >
-            {t === 'mijn' ? 'Mijn maand' : t === 'team' ? 'Team' : 'Statistieken'}
+            {t === 'mijn' ? 'Mijn maand' : t === 'team' ? 'Team' : t === 'verlof' ? 'Verlof' : 'Statistieken'}
           </button>
         ))}
       </div>
@@ -1616,6 +1623,18 @@ export default function PlanningApp() {
               />
             </div>
           </>
+        )}
+
+        {verlofOoitOpen && (
+          <div className={tab === 'verlof' ? 'h-full' : 'hidden'}>
+            <VerlofOverzicht
+              supabase={supabase}
+              people={activeEveryEmployee}
+              presets={presets}
+              actief={tab === 'verlof'}
+              wijzigingen={wijzigingen}
+            />
+          </div>
         )}
 
         {/* Verborgen in plaats van weg: zie statsOoitOpen hierboven. */}
