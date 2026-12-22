@@ -2,6 +2,7 @@ import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { renameDriveFolder, trashDriveFolder, moveFile, trashAndMoveFile, forgetCachedFolder } from '@/lib/drive-storage'
 import { resolveDriveFolderId } from '@/lib/client-files-drive'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { canManageFile } from '@/lib/files-access'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 // Collects a folder's id plus every descendant subfolder id (breadth-first),
@@ -86,10 +87,23 @@ export async function DELETE(
   // time, so they land in the parent's Prullenbak instead of surviving there
   // untouched.
   const affectedFolderIds = await collectFolderIds(admin, id)
-  const { data: affectedFiles } = await admin
+  const { data: affectedFiles, error: affectedError } = await admin
     .from('files')
-    .select('id, drive_file_id')
+    .select('id, drive_file_id, uploaded_by, deleted_at')
     .in('folder_id', affectedFolderIds)
+  if (affectedError) return new Response('Kon de inhoud van de map niet controleren.', { status: 500 })
+
+  // Dezelfde regel als bij één bestand verwijderen. Zonder deze controle was
+  // een map verwijderen een omweg om andermans bestanden weg te gooien.
+  if (mode === 'delete') {
+    const blocked = (affectedFiles ?? []).filter(f => !f.deleted_at && !canManageFile(user, f.uploaded_by))
+    if (blocked.length) {
+      return new Response(
+        `Je hebt geen toestemming om de inhoud van deze map te verwijderen: ${blocked.length} bestand(en) zijn van iemand anders. Kies "Verplaats inhoud naar boven" om alleen de map weg te halen.`,
+        { status: 403 }
+      )
+    }
+  }
 
   if (affectedFiles?.length) {
     const { data: client } = await admin.from('clients').select('name').eq('id', target.client_id).single()
