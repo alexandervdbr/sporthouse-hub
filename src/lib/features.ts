@@ -24,3 +24,16 @@ export const PROJECTEN_ENABLED = false
 // live opnemen werkt alleen in Chrome en Edge, en een audiobestand opladen
 // kan niet zonder transcriptiedienst.
 export const VERGADERINGEN_ENABLED = false
+
+// Live Shift (de klanttool: matchbeelden maken). Uitgezet op 2026-12-23: niet
+// in gebruik en niet af. De tabel liveshift_embargo_docs en de bucket posts
+// blijven staan. Voor je hem terugzet: naam en logo's staan verkeerd op de
+// template (lib/liveshift-templates.ts), er is 1 van de 10 templates, en een
+// mislukte embargocheck toont "embargo actief".
+export const LIVESHIFT_ENABLED = false
+
+// Briefing Builder (de klanttool: taken met briefing naar Asana). Uitgezet op
+// 2026-12-23: voorlopig niet in gebruik. De tabellen briefing_builder_* blijven
+// staan. Taken staan enkel in de browser van wie ze schreef. Voor je hem
+// terugzet: "Alles resetten" na een push wist ook taken die niet verstuurd zijn.
+export const BRIEFING_BUILDER_ENABLED = false

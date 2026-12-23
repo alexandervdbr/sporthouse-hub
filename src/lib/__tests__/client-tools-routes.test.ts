@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { BRIEFING_BUILDER_ENABLED } from '@/lib/features'
 import { mergePlannerPushed, plannerDone, plannerPushedAfterEdit, briefingPushedAfterEdit } from '@/lib/asana-push-state'
 
 // De API van de klanttools, met een nagemaakte Supabase, Drive en Asana:
@@ -63,11 +64,13 @@ describe('klanttoegang', () => {
     'briefing-builder/config': () => import('@/app/api/briefing-builder/config/route'),
     'briefing-builder/members': () => import('@/app/api/briefing-builder/members/route'),
   }
-  it.each(Object.entries(routes))('%s: alleen voor wie de klant mag zien', async (_naam, load) => {
+  it.each(Object.entries(routes))('%s: alleen voor wie de klant mag zien', async (naam, load) => {
+    // Staat de Briefing Builder in de koelkast, dan is hij dicht voor iedereen.
+    const open = naam.startsWith('briefing-builder') && !BRIEFING_BUILDER_ENABLED ? 403 : 200
     const { GET } = await load()
     state.user = account(['a'])
     expect((await GET(new Request('http://x/?clientId=b'))).status).toBe(403)
-    expect((await GET(new Request('http://x/?clientId=a'))).status).toBe(200)
+    expect((await GET(new Request('http://x/?clientId=a'))).status).toBe(open)
   })
 })
 
