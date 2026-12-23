@@ -37,3 +37,8 @@ export const LIVESHIFT_ENABLED = false
 // staan. Taken staan enkel in de browser van wie ze schreef. Voor je hem
 // terugzet: "Alles resetten" na een push wist ook taken die niet verstuurd zijn.
 export const BRIEFING_BUILDER_ENABLED = false
+
+// Biocartis Instructies (de klanttool: vragen stellen over werkinstructies in
+// PDF). Uitgezet op 2026-12-23: niemand gebruikt hem en er zijn geen
+// documenten. De tabel biocartis_documents blijft staan.
+export const BIOCARTIS_ENABLED = false

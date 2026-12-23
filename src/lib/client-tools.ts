@@ -21,7 +21,7 @@
 // Geen server-only imports: het dashboard en de schakelaars lezen dit ook.
 import type { Client } from '@/types/database'
 import { FolderOpen, Mic, PenLine, BrainCircuit, Gift, Scissors, CalendarDays, CalendarRange, GraduationCap, BarChart2, Landmark, ClipboardList, LayoutList, Search, FileText, Sparkles, BookOpen } from 'lucide-react'
-import { BRIEFING_BUILDER_ENABLED, LIVESHIFT_ENABLED, PROJECTKALENDER_ENABLED, VERGADERINGEN_ENABLED } from '@/lib/features'
+import { BIOCARTIS_ENABLED, BRIEFING_BUILDER_ENABLED, LIVESHIFT_ENABLED, PROJECTKALENDER_ENABLED, VERGADERINGEN_ENABLED } from '@/lib/features'
 
 export interface ToolPermissions {
   isAdmin: boolean
@@ -182,6 +182,7 @@ export const TOOL_CATALOG: ToolDefinition[] = [
     color: '#14b8a6',
     href: at('biocartis'),
     defaultOn: 'none',
+    disabled: !BIOCARTIS_ENABLED,
   },
   // ── Intern: alleen bij Sporthouse, altijd aan ──
   {

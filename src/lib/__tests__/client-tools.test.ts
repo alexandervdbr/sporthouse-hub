@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'fs'
 import path from 'path'
-import { BRIEFING_BUILDER_ENABLED, LIVESHIFT_ENABLED } from '@/lib/features'
+import { BIOCARTIS_ENABLED, BRIEFING_BUILDER_ENABLED, LIVESHIFT_ENABLED } from '@/lib/features'
 import {
   TOOL_CATALOG, MANAGEABLE_TOOLS, clientHasTool, getAvailableTools, toOverrides, toOverridesByClient,
   type ToolPermissions,
@@ -41,7 +41,7 @@ describe('clientHasTool', () => {
   })
 })
 
-it.each([['liveshift', LIVESHIFT_ENABLED], ['briefing-builder', BRIEFING_BUILDER_ENABLED]])(
+it.each([['liveshift', LIVESHIFT_ENABLED], ['briefing-builder', BRIEFING_BUILDER_ENABLED], ['biocartis', BIOCARTIS_ENABLED]])(
   '%s volgt de koelkast, ook als een admin hem ooit aanzette', (id, enabled) => {
     expect(clientHasTool(klant, id, { [id]: true })).toBe(enabled)
     expect(ids(getAvailableTools(klant, ALL, { [id]: true })).includes(id)).toBe(enabled)
@@ -56,7 +56,7 @@ describe('getAvailableTools', () => {
   })
 
   it('houdt de volgorde van de catalogus', () => {
-    const got = ids(getAvailableTools(klant, ALL, { giveaway: true, biocartis: true }))
+    const got = ids(getAvailableTools(klant, ALL, { giveaway: true, 'club-lookup': true }))
     const order = ids(TOOL_CATALOG).filter(id => got.includes(id))
     expect(got).toEqual(order)
   })
