@@ -15,6 +15,8 @@ interface ChatMessage {
   role: 'user' | 'assistant' | 'meta'
   content: string
   created_at?: string
+  // Een foutmelding op het scherm: wordt niet bewaard en niet meegestuurd.
+  failed?: boolean
 }
 
 interface Session {
@@ -62,7 +64,14 @@ function AssistantMessage({ content }: { content: string }) {
       prose-blockquote:border-l-2 prose-blockquote:border-zinc-600 prose-blockquote:text-zinc-400 prose-blockquote:not-italic prose-blockquote:pl-4 prose-blockquote:my-5
       prose-hr:border-zinc-700/60 prose-hr:my-6
       prose-a:text-emerald-400 prose-a:no-underline hover:prose-a:underline">
-      <ReactMarkdown>{content}</ReactMarkdown>
+      <ReactMarkdown
+        components={{
+          // In een nieuw tabblad, zodat het gesprek openblijft.
+          a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
+        }}
+      >
+        {content}
+      </ReactMarkdown>
     </div>
   )
 }
@@ -97,7 +106,8 @@ export default function ExpertChat({ clientId, clientName }: Props) {
   const [streamingContent, setStreamingContent] = useState('')
   const [noApiKey, setNoApiKey] = useState(false)
   const [loadingMessages, setLoadingMessages] = useState(true)
-  const [fileCount, setFileCount] = useState(0)
+  const [fileInfo, setFileInfo] = useState<{ total: number; read: number } | null>(null)
+  const [filesFailed, setFilesFailed] = useState(false)
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
@@ -160,14 +170,13 @@ export default function ExpertChat({ clientId, clientName }: Props) {
 
   // ── Initial load ──────────────────────────────────────────
   useEffect(() => {
-    async function init() {
-      const [, { count }] = await Promise.all([
-        loadSessions(),
-        supabase.from('files').select('*', { count: 'exact', head: true }).eq('client_id', clientId),
-      ])
-      setFileCount(count ?? 0)
-    }
-    init()
+    let cancelled = false
+    loadSessions()
+    fetch(`/api/expert/files?clientId=${clientId}`)
+      .then(r => { if (!r.ok) throw new Error(`status ${r.status}`); return r.json() })
+      .then(info => { if (!cancelled) setFileInfo(info) })
+      .catch(() => { if (!cancelled) setFilesFailed(true) })
+    return () => { cancelled = true }
   }, [clientId])
 
   useEffect(() => {
@@ -286,7 +295,7 @@ export default function ExpertChat({ clientId, clientName }: Props) {
         body: JSON.stringify({
           clientId,
           clientName,
-          messages: updatedMessages.map(m => ({ role: m.role, content: m.content })),
+          messages: updatedMessages.filter(m => !m.failed).map(m => ({ role: m.role, content: m.content })),
         }),
       })
 
@@ -309,6 +318,7 @@ export default function ExpertChat({ clientId, clientName }: Props) {
         full += decoder.decode(value, { stream: true })
         setStreamingContent(full)
       }
+      if (!full.trim()) throw new Error('Leeg antwoord')
 
       setMessages(prev => [...prev, { role: 'assistant', content: full }])
       setStreamingContent('')
@@ -324,6 +334,7 @@ export default function ExpertChat({ clientId, clientName }: Props) {
       setMessages(prev => [...prev, {
         role: 'assistant',
         content: 'Er is een fout opgetreden. Controleer de verbinding en probeer opnieuw.',
+        failed: true,
       }])
       setStreamingContent('')
     } finally {
@@ -338,6 +349,11 @@ export default function ExpertChat({ clientId, clientName }: Props) {
       handleSend()
     }
   }
+
+  const filesLabel = filesFailed ? 'Bestanden niet geladen'
+    : !fileInfo ? 'Bestanden lezen…'
+    : fileInfo.total === 0 ? 'Geen bestanden'
+    : `${fileInfo.read} gelezen, ${fileInfo.total - fileInfo.read} alleen als naam`
 
   // ─── Render ───────────────────────────────────────────────
 
@@ -459,16 +475,14 @@ export default function ExpertChat({ clientId, clientName }: Props) {
         <div className="flex-shrink-0 p-3" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
           <div
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] border"
-            style={fileCount > 0
+            style={fileInfo?.total
               ? { color: '#3A913F', backgroundColor: '#3A913F10', borderColor: '#3A913F28' }
               : { color: '#52525b', backgroundColor: 'transparent', borderColor: '#27272a' }
             }
           >
             <FolderOpen size={10} />
             <span>
-              {fileCount > 0
-                ? `${fileCount} ${fileCount === 1 ? 'bestand' : 'bestanden'}`
-                : 'Geen bestanden'}
+              {filesLabel}
             </span>
           </div>
         </div>
@@ -519,7 +533,7 @@ export default function ExpertChat({ clientId, clientName }: Props) {
                 <p className="text-[15px] font-medium text-zinc-400">{clientName} Expert AI</p>
                 <p className="text-[13px] text-zinc-600 mt-1 max-w-xs leading-relaxed">
                   Stel een vraag of vraag om een concept, caption, strategie of briefing.
-                  {fileCount > 0 && ` De AI heeft ${fileCount} ${fileCount === 1 ? 'bestand' : 'bestanden'} als context.`}
+                  {!!fileInfo?.total && ` Ze kan ook verwijzen naar bestanden van deze klant (${filesLabel}).`}
                 </p>
               </div>
             </div>

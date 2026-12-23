@@ -371,7 +371,8 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
 
       try {
         const raw = sessionStorage.getItem(`files-breadcrumbs-${scopeStorageKey}`)
-        if (raw) {
+        // Een link naar een bestand zonder map wijst naar de hoofdmap.
+        if (raw && !linkedFile) {
           const saved: Breadcrumb[] = JSON.parse(raw)
           if (Array.isArray(saved) && saved.length > 0) {
             // Self-heal: collapse any duplicate folder ids a previously-

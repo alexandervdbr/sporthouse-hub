@@ -9,6 +9,7 @@ import {
   isDriveStorageConfigured, uploadFile, downloadFile, updateFileContent, moveFile, trashFile, renameDriveFile,
 } from '@/lib/drive-storage'
 import { resolveDriveFolderId } from '@/lib/client-files-drive'
+import { storeFileText } from '@/lib/file-text'
 import { getSessionUser } from '@/lib/supabase/claims'
 
 export const maxDuration = 300 // prevent hanging
@@ -128,6 +129,8 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     )
   }
+
+  after(() => storeFileText(admin, record))
 
   return NextResponse.json(record, { status: 201 })
 }
@@ -312,7 +315,7 @@ export async function PATCH(request: NextRequest) {
   if ('content' in body) {
     const { data: file } = await admin
       .from('files')
-      .select('storage_path, uploaded_by, storage_provider, drive_file_id, client_id')
+      .select('id, file_type, storage_path, uploaded_by, storage_provider, drive_file_id, client_id')
       .eq('id', id)
       .single()
 
@@ -345,6 +348,8 @@ export async function PATCH(request: NextRequest) {
     }
 
     await admin.from('files').update({ file_size: bytes.byteLength }).eq('id', id)
+    // De inhoud is veranderd, dus ook wat de Expert AI ervan weet.
+    after(() => storeFileText(admin, { ...file, file_size: bytes.byteLength }))
     return NextResponse.json({ success: true })
   }
 
