@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 import { getSessionUser } from '@/lib/supabase/claims'
 
 export const maxDuration = 30
@@ -49,6 +50,10 @@ export async function GET(
     // yours to see if its whole chain is.
     if (!hasClientAccess(user, row.client_id)) {
       return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
+    }
+    if (depth === 0) {
+      const off = await clientToolOff(row.client_id, 'files')
+      if (off) return off
     }
     trail.unshift({ id: row.id, name: row.name })
     cursor = row.parent_id

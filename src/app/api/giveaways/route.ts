@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 
 export async function GET(request: NextRequest) {
   const clientId = request.nextUrl.searchParams.get('clientId')
@@ -10,6 +11,8 @@ export async function GET(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Niet ingelogd' }, { status: 401 })
   if (!hasClientAccess(user, clientId)) return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
+  const off = await clientToolOff(clientId, 'giveaway')
+  if (off) return off
 
   const { data, error } = await supabase
     .from('giveaways')
@@ -29,6 +32,8 @@ export async function POST(request: NextRequest) {
   const body = await request.json()
   const { clientId, title, question, correctAnswer, winnerUsername, totalComments, eligibleCount } = body
   if (!hasClientAccess(user, clientId)) return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
+  const off = await clientToolOff(clientId, 'giveaway')
+  if (off) return off
 
   const { data, error } = await supabase
     .from('giveaways')
@@ -56,6 +61,12 @@ export async function DELETE(request: NextRequest) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Niet ingelogd' }, { status: 401 })
+
+  const { data: giveaway } = await supabase.from('giveaways').select('client_id').eq('id', id).maybeSingle()
+  if (!giveaway) return NextResponse.json({ error: 'Niet gevonden.' }, { status: 404 })
+  if (!hasClientAccess(user, giveaway.client_id)) return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
+  const off = await clientToolOff(giveaway.client_id, 'giveaway')
+  if (off) return off
 
   const { error } = await supabase.from('giveaways').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

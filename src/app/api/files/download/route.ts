@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { downloadFileWithMeta, downloadFileRange } from '@/lib/drive-storage'
 import { hasClientAccess, isFreelancerUser } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 import { inlineMimeType } from '@/lib/upload-policy'
 
 // Streaming a large file through a function is bounded by this. Left at 300:
@@ -58,6 +59,8 @@ export async function GET(request: NextRequest) {
   if (!hasClientAccess(user, file.client_id)) {
     return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
   }
+  const off = await clientToolOff(file.client_id, 'files')
+  if (off) return off
 
   // `inline=1` asks the browser to play the file in place instead of saving
   // it — used by the viewer's own video player. Only honoured for media types

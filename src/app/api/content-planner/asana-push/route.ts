@@ -1,5 +1,6 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 import { asanaResolver, createAsanaTask } from '@/lib/asana'
 
 function fmtDate(dateStr: string) {
@@ -40,6 +41,8 @@ export async function POST(req: Request) {
     return new Response('Bad request', { status: 400 })
   }
   if (!hasClientAccess(user, clientId)) return new Response('Forbidden', { status: 403 })
+  const off = await clientToolOff(clientId, 'content-planner')
+  if (off) return off
 
   const admin = createAdminClient()
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 import Anthropic from '@anthropic-ai/sdk'
 
 export const maxDuration = 300
@@ -18,6 +19,8 @@ export async function POST(request: NextRequest) {
   if (!clientId || !hasClientAccess(user, clientId)) {
     return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
   }
+  const off = await clientToolOff(clientId, 'liveshift')
+  if (off) return off
 
   const { data: docs } = await supabase
     .from('liveshift_embargo_docs')

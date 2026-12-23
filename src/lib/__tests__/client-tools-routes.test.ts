@@ -45,9 +45,12 @@ vi.mock('@anthropic-ai/sdk', () => ({
 const account = (clients: string[], sections: string[] = []) => ({ email: 'ik@x.be', app_metadata: { permissions: { clients, sections } } })
 const post = (body: unknown) => new Request('http://x/', { method: 'POST', body: JSON.stringify(body) })
 
+// Een klant waar de tools van deze tests aan staan.
+const CLIENT_ROWS = [{ name: 'K', category: 'klant', client_tools: ['content-planner', 'briefing-builder'].map(tool_id => ({ tool_id, enabled: true })) }]
+
 beforeEach(() => {
   state.user = account([])
-  state.tables = {}
+  state.tables = { clients: CLIENT_ROWS }
   state.writes = []
   state.prompt = ''
 })
@@ -112,7 +115,7 @@ describe('pushen naar Asana', () => {
     state.tables = {
       content_planner_config: [{ asana_project_gid: '9' }],
       content_planner_members: [{ contact_name: 'PM', contact_email: 'pm@x', roles: ['pm'] }, { contact_name: 'D', contact_email: 'd@x', roles: ['designer'] }],
-      clients: [{ name: 'Unibet Experts' }],
+      clients: [{ ...CLIENT_ROWS[0], name: 'Unibet Experts' }],
     }
     vi.stubGlobal('fetch', async (url: string, init?: { body: string }) => {
       if (url.includes('/users')) return Response.json({ data: [{ gid: '1', email: 'pm@x' }, { gid: '2', email: 'd@x' }] })

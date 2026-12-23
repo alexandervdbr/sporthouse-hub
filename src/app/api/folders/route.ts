@@ -1,5 +1,6 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 import { NextRequest } from 'next/server'
 import { getSessionUser } from '@/lib/supabase/claims'
 
@@ -17,6 +18,8 @@ export async function GET(req: NextRequest) {
 
   if (!clientId) return new Response('clientId required', { status: 400 })
   if (!hasClientAccess(user, clientId)) return new Response('Forbidden', { status: 403 })
+  const off = await clientToolOff(clientId, 'files')
+  if (off) return off
 
   const admin = createAdminClient()
   let query = admin
@@ -52,6 +55,8 @@ export async function POST(req: Request) {
   const { clientId, name, parentId } = await req.json()
   if (!clientId || !name?.trim()) return new Response('clientId and name required', { status: 400 })
   if (!hasClientAccess(user, clientId)) return new Response('Forbidden', { status: 403 })
+  const off = await clientToolOff(clientId, 'files')
+  if (off) return off
 
   const admin = createAdminClient()
   const folderName = name.trim()

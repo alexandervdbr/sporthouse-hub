@@ -72,7 +72,7 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
       const res  = await fetch('/api/meetings/summarize', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ transcription: transcript }),
+        body:    JSON.stringify({ clientId, transcription: transcript }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)

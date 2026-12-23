@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { hasClientAccess, isAdminUser } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 import { canDeleteFiles, canManageFile } from '@/lib/files-access'
 import { isAllowedUploadExt, ALLOWED_UPLOAD_HINT, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from '@/lib/upload-policy'
 import {
@@ -56,6 +57,8 @@ export async function POST(request: NextRequest) {
   if (!hasClientAccess(user, clientId)) {
     return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
   }
+  const off = await clientToolOff(clientId, 'files')
+  if (off) return off
   if (!isAllowedUploadExt(file.name)) {
     return NextResponse.json({ error: `Dit bestandstype wordt niet ondersteund. Toegestaan: ${ALLOWED_UPLOAD_HINT}.` }, { status: 400 })
   }
@@ -146,6 +149,10 @@ export async function GET(request: NextRequest) {
   if (clientId && !hasClientAccess(user, clientId)) {
     return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
   }
+  if (clientId) {
+    const off = await clientToolOff(clientId, 'files')
+    if (off) return off
+  }
 
   // Trash mode: list this client's soft-deleted files. With bestanden_verwijderen
   // (or admin), see everything; otherwise only your own uploads.
@@ -223,6 +230,8 @@ export async function GET(request: NextRequest) {
   if (!hasClientAccess(user, file.client_id)) {
     return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
   }
+  const off = await clientToolOff(file.client_id, 'files')
+  if (off) return off
 
   // 'content' mode: download file server-side and return as plain text
   if (mode === 'content') {
@@ -309,6 +318,8 @@ export async function PATCH(request: NextRequest) {
 
     if (!file) return NextResponse.json({ error: 'Bestand niet gevonden.' }, { status: 404 })
     if (!hasClientAccess(user, file.client_id)) return NextResponse.json({ error: 'Geen toegang.' }, { status: 403 })
+    const off = await clientToolOff(file.client_id, 'files')
+    if (off) return off
 
     const canEdit = isAdminUser(user) || file.uploaded_by === user.email
     if (!canEdit) return NextResponse.json({ error: 'Geen toegang.' }, { status: 403 })
@@ -356,6 +367,8 @@ export async function PATCH(request: NextRequest) {
     if (!hasClientAccess(user, file.client_id)) {
       return NextResponse.json({ error: 'Geen toegang.' }, { status: 403 })
     }
+    const off = await clientToolOff(file.client_id, 'files')
+    if (off) return off
 
     // Typing a name without an extension shouldn't quietly turn a .psd into a
     // file nothing recognises — Drive, the preview and the icon all key off
@@ -388,6 +401,8 @@ export async function PATCH(request: NextRequest) {
   const { data: file } = await admin.from('files').select('client_id, storage_provider, drive_file_id').eq('id', id).single()
   if (!file) return NextResponse.json({ error: 'Bestand niet gevonden.' }, { status: 404 })
   if (!hasClientAccess(user, file.client_id)) return NextResponse.json({ error: 'Geen toegang.' }, { status: 403 })
+  const off = await clientToolOff(file.client_id, 'files')
+  if (off) return off
 
   const { error } = await admin.from('files').update({ folder_id: body.folderId ?? null }).eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -452,6 +467,8 @@ export async function DELETE(request: NextRequest) {
   if (!hasClientAccess(user, file.client_id)) {
     return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
   }
+  const off = await clientToolOff(file.client_id, 'files')
+  if (off) return off
 
   if (!canManageFile(user, file.uploaded_by)) {
     return NextResponse.json({ error: 'Je hebt geen toestemming om dit bestand te verwijderen.' }, { status: 403 })
