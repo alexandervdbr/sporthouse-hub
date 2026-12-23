@@ -1,10 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse, after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { getFileMetadata, trashFile, getResumableUploadResult } from '@/lib/drive-storage'
 import { resolveDriveFolderId } from '@/lib/client-files-drive'
 import { hasClientAccess } from '@/lib/auth-permissions'
 import { clientToolOff } from '@/lib/client-tools-server'
+import { storeFileText } from '@/lib/file-text'
 import { isAllowedUploadExt, ALLOWED_UPLOAD_HINT } from '@/lib/upload-policy'
 
 function adminClient() {
@@ -120,6 +121,9 @@ export async function POST(request: NextRequest) {
     console.error('DB insert error:', dbError)
     return NextResponse.json({ error: `Fout bij opslaan: ${dbError.message}` }, { status: 500 })
   }
+
+  // De tekst voor de Expert AI, na het antwoord zodat de upload er niet op wacht.
+  after(() => storeFileText(admin, record))
 
   return NextResponse.json(record, { status: 201 })
 }
