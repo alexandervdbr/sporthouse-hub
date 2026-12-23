@@ -3,6 +3,7 @@
 import { useState, useEffect, Fragment } from 'react'
 import { Plus, Trash2, Send, Copy, Check, Loader2, UserPlus, X, AlertCircle, ChevronDown, ChevronRight, Link } from 'lucide-react'
 import { AsanaEmailLine, useAsanaStatus } from './AsanaEmailLine'
+import { briefingPushedAfterEdit } from '@/lib/asana-push-state'
 
 interface Asset {
   label: string
@@ -20,6 +21,8 @@ interface Row {
   assets: Asset[]
   notes: string
   open: boolean
+  // Staat al in Asana: een volgende push slaat deze taak over.
+  pushed?: boolean
 }
 
 interface Member {
@@ -213,13 +216,14 @@ export default function BriefingBuilder({
   }, [activeTab, isAdmin, asanaProjects.length])
 
   const filledRows = rows.filter(r => r.title.trim())
-  const pushableRows = rows.filter(r => r.title.trim() && r.assignee)
+  const pushableRows = rows.filter(r => r.title.trim() && r.assignee && !r.pushed)
+  const pushedCount = rows.filter(r => r.pushed).length
   const memberEmails = new Set(members.map(m => m.contact_email))
   const availableContacts = teamContacts.filter(c => c.email && !memberEmails.has(c.email))
   const canPush = !!config?.asana_project_gid && pushableRows.length > 0
 
   function updateRow(id: string, field: keyof Row, value: string | boolean | Asset[]) {
-    setRows(prev => prev.map(r => r.id === id ? { ...r, [field]: value } : r))
+    setRows(prev => prev.map(r => r.id === id ? { ...r, [field]: value, pushed: briefingPushedAfterEdit(r.pushed, field) } : r))
   }
 
   function deleteRow(id: string) {
@@ -264,6 +268,7 @@ export default function BriefingBuilder({
 
   async function handlePush() {
     if (!canPush) return
+    const sent = pushableRows
     setPushing(true)
     setPushResults(null)
     setPushError(null)
@@ -273,7 +278,7 @@ export default function BriefingBuilder({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           clientId,
-          rows: pushableRows.map(r => ({
+          rows: sent.map(r => ({
             title: r.title,
             assignee: r.assignee,
             deadline: r.deadline,
@@ -289,10 +294,13 @@ export default function BriefingBuilder({
       if (!res.ok || data.error) {
         setPushError(data.error ?? 'Er is iets misgelopen.')
       } else {
-        setPushResults(data.results)
+        const results = data.results as RowResult[]
+        const doneIds = new Set(sent.filter((_, i) => results[i]?.task.ok).map(r => r.id))
+        setRows(prev => prev.map(r => doneIds.has(r.id) ? { ...r, pushed: true } : r))
+        setPushResults(results)
       }
     } catch {
-      setPushError('Verbindingsfout. Probeer opnieuw.')
+      setPushError('Verbindingsfout. Kijk in Asana na of er al taken zijn aangemaakt voor je opnieuw pusht.')
     } finally {
       setPushing(false)
     }
@@ -649,6 +657,11 @@ export default function BriefingBuilder({
                   >
                     <Trash2 size={14} /> Alles wissen
                   </button>
+                  {pushedCount > 0 && (
+                    <span className="text-xs text-zinc-500">
+                      {pushedCount} {pushedCount === 1 ? 'taak staat' : 'taken staan'} al in Asana en {pushedCount === 1 ? 'wordt' : 'worden'} overgeslagen
+                    </span>
+                  )}
                 </div>
               </>
             )}

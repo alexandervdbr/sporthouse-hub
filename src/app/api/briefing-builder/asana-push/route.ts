@@ -1,6 +1,6 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
-import { ASANA_API, asanaHeaders, asanaResolver } from '@/lib/asana'
+import { asanaResolver, createAsanaTask } from '@/lib/asana'
 
 function fmtDate(dateStr: string) {
   const [y, m, d] = dateStr.split('-')
@@ -99,20 +99,13 @@ export async function POST(req: Request) {
             : 'Geen persoon geselecteerd',
         }
       } else {
-        const res = await fetch(`${ASANA_API}/tasks`, {
-          method: 'POST',
-          headers: asanaHeaders(),
-          body: JSON.stringify({
-            data: {
-              name: row.title,
-              assignee: assigneeGid,
-              due_on: row.deadline || undefined,
-              notes: description,
-              projects: allProjectGids,
-            },
-          }),
+        result = await createAsanaTask({
+          name: row.title,
+          assignee: assigneeGid,
+          due_on: row.deadline || undefined,
+          notes: description,
+          projects: allProjectGids,
         })
-        result = res.ok ? { ok: true } : { ok: false, error: `HTTP ${res.status}` }
       }
 
       results.push({ rowTitle: row.title, task: result })

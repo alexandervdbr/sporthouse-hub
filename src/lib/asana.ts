@@ -17,6 +17,22 @@ export function asanaHeaders() {
   }
 }
 
+// Maakt één taak aan. Gooit nooit: valt de verbinding halverwege een reeks weg,
+// dan moet de gebruiker nog zien welke taken er wél al staan.
+export async function createAsanaTask(data: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch(`${ASANA_API}/tasks`, {
+      method: 'POST',
+      headers: asanaHeaders(),
+      body: JSON.stringify({ data }),
+    })
+    return res.ok ? { ok: true } : { ok: false, error: `HTTP ${res.status}` }
+  } catch (err) {
+    console.error('Asana-taak aanmaken mislukt:', err)
+    return { ok: false, error: 'Geen antwoord van Asana. Kijk daar na of de taak er al staat.' }
+  }
+}
+
 const norm = (e: string) => e.trim().toLowerCase()
 
 // Hub-adres → afwijkend Asana-adres, voor wie er een heeft. Alleen de

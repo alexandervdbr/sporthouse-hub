@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { hasClientAccess, isAdminUser } from '@/lib/auth-permissions'
+import { canDeleteFiles, canManageFile } from '@/lib/files-access'
 import { isAllowedUploadExt, ALLOWED_UPLOAD_HINT, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from '@/lib/upload-policy'
 import {
   isDriveStorageConfigured, uploadFile, downloadFile, updateFileContent, moveFile, trashFile, renameDriveFile,
@@ -17,19 +18,6 @@ function adminClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   )
-}
-
-// Grants delete/restore for ANY file (all clients). Without it, someone can
-// still delete/restore files they personally uploaded — see canManageFile.
-function canDeleteFiles(user: { email?: string | null; app_metadata?: Record<string, unknown> }) {
-  const permsObj = (user.app_metadata?.permissions as { sections?: string[] } | null) ?? null
-  const sections = permsObj?.sections ?? []
-  const isAdmin = isAdminUser(user)
-  return isAdmin || permsObj === null || sections.includes('bestanden_verwijderen')
-}
-
-function canManageFile(user: { email?: string | null; app_metadata?: Record<string, unknown> }, uploadedBy: string | null) {
-  return canDeleteFiles(user) || (uploadedBy !== null && uploadedBy === user.email)
 }
 
 async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {

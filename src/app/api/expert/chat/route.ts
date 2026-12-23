@@ -266,10 +266,18 @@ export async function POST(request: NextRequest) {
   // onderwerpen, doelgroep — dus het staat vooraan in de prompt.
   let kennisbankBlock = '(Nog niet ingevuld voor deze klant.)'
   try {
-    const { data: knowledge } = await supabase
+    // Via de admin-client: client_knowledge heeft alleen een policy voor de
+    // service role, dus de gebruikersclient leest er niets en de AI dacht dat
+    // de kennisbank leeg was. De toegang tot de klant is hierboven al
+    // gecontroleerd.
+    const { data: knowledge, error: knowledgeError } = await createAdminClient()
       .from('client_knowledge')
       .select('question_key, answer, title, sort_order')
       .eq('client_id', clientId)
+    if (knowledgeError) {
+      console.error('Kennisbank lezen mislukt:', knowledgeError)
+      kennisbankBlock = '(De kennisbank kon niet geladen worden.)'
+    }
     if (knowledge?.length) {
       const answers: Record<string, string> = {}
       const sections: { key: string; title: string; answer: string; sort_order: number }[] = []

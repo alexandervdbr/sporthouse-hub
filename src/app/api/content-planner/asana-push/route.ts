@@ -1,6 +1,6 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
-import { ASANA_API, asanaHeaders, asanaResolver } from '@/lib/asana'
+import { asanaResolver, createAsanaTask } from '@/lib/asana'
 
 function fmtDate(dateStr: string) {
   const [y, m, d] = dateStr.split('-')
@@ -26,6 +26,8 @@ interface PushRow {
   title: string
   designer: string
   notes?: string
+  // Wat bij een vorige poging al aangemaakt is; dat wordt overgeslagen.
+  pushed?: { pm?: boolean; designer?: boolean }
 }
 
 export async function POST(req: Request) {
@@ -80,47 +82,37 @@ export async function POST(req: Request) {
 
       // POSTEN task — assigned to PM
       let pmResult: { ok: boolean; error?: string }
-      if (!pmGid) {
+      if (row.pushed?.pm) {
+        pmResult = { ok: true }
+      } else if (!pmGid) {
         pmResult = { ok: false, error: `${pm.contact_name} niet gevonden in Asana` }
       } else {
-        const res = await fetch(`${ASANA_API}/tasks`, {
-          method: 'POST',
-          headers: asanaHeaders(),
-          body: JSON.stringify({
-            data: {
-              name: `POSTEN: ${row.title}`,
-              assignee: pmGid,
-              due_on: row.date,
-              notes: description,
-              projects: [cfg.asana_project_gid],
-            },
-          }),
+        pmResult = await createAsanaTask({
+          name: `POSTEN: ${row.title}`,
+          assignee: pmGid,
+          due_on: row.date,
+          notes: description,
+          projects: [cfg.asana_project_gid],
         })
-        pmResult = res.ok ? { ok: true } : { ok: false, error: `HTTP ${res.status}` }
       }
 
       // CREATIE task — assigned to designer
       let designerResult: { ok: boolean; error?: string }
-      if (!designerGid) {
+      if (row.pushed?.designer) {
+        designerResult = { ok: true }
+      } else if (!designerGid) {
         designerResult = {
           ok: false,
           error: designer ? `${designer.contact_name} niet gevonden in Asana` : 'Geen designer geselecteerd',
         }
       } else {
-        const res = await fetch(`${ASANA_API}/tasks`, {
-          method: 'POST',
-          headers: asanaHeaders(),
-          body: JSON.stringify({
-            data: {
-              name: `${clientPrefix}: ${row.title}`,
-              assignee: designerGid,
-              due_on: row.date,
-              notes: description,
-              projects: allProjectGids,
-            },
-          }),
+        designerResult = await createAsanaTask({
+          name: `${clientPrefix}: ${row.title}`,
+          assignee: designerGid,
+          due_on: row.date,
+          notes: description,
+          projects: allProjectGids,
         })
-        designerResult = res.ok ? { ok: true } : { ok: false, error: `HTTP ${res.status}` }
       }
 
       results.push({ rowTitle: row.title, pm: pmResult, designer: designerResult })

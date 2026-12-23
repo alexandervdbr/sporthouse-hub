@@ -2,24 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { restoreFile } from '@/lib/drive-storage'
-import { hasClientAccess, isAdminUser } from '@/lib/auth-permissions'
+import { hasClientAccess } from '@/lib/auth-permissions'
+import { canManageFile } from '@/lib/files-access'
 
 function adminClient() {
   return createAdminClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   )
-}
-
-function canDeleteFiles(user: { email?: string | null; app_metadata?: Record<string, unknown> }) {
-  const permsObj = (user.app_metadata?.permissions as { sections?: string[] } | null) ?? null
-  const sections = permsObj?.sections ?? []
-  const isAdmin = isAdminUser(user)
-  return isAdmin || permsObj === null || sections.includes('bestanden_verwijderen')
-}
-
-function canManageFile(user: { email?: string | null; app_metadata?: Record<string, unknown> }, uploadedBy: string | null) {
-  return canDeleteFiles(user) || (uploadedBy !== null && uploadedBy === user.email)
 }
 
 export async function POST(request: NextRequest) {

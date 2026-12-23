@@ -3,15 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import Papa from 'papaparse'
 import { Upload, Trophy, RefreshCw, Save, Trash2, Check, ChevronDown, ChevronUp, Loader2, Users, FileText } from 'lucide-react'
-
-interface Comment {
-  comment_id: string
-  created_at: string
-  profile_pic_url: string
-  text: string
-  user_id: string
-  username: string
-}
+import { drawCandidates, eligibleComments, usableComments, type GiveawayComment as Comment } from '@/lib/giveaway'
 
 interface Giveaway {
   id: string
@@ -23,11 +15,6 @@ interface Giveaway {
   eligible_count: number
   created_by: string | null
   created_at: string
-}
-
-function isCorrect(text: string, answers: string[]): boolean {
-  const normalized = text.toLowerCase().trim()
-  return answers.some(ans => normalized.includes(ans.toLowerCase().trim()))
 }
 
 function WinnerAnimation({ candidates, onDone }: { candidates: Comment[], onDone: (w: Comment) => void }) {
@@ -99,6 +86,8 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
   const [loadingHistory, setLoadingHistory] = useState(true)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [historyError, setHistoryError] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   async function loadHistory() {
@@ -113,11 +102,17 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
   function handleFile(f: File) {
     setFile(f)
     setParseError(null)
+    // Anders blijven de reacties van het vorige bestand meedoen als dit mislukt.
+    setComments([])
     Papa.parse<Comment>(f, {
       header: true,
       skipEmptyLines: true,
       complete(results) {
-        const rows = results.data as Comment[]
+        const rows = results.data as Partial<Comment>[]
+        if (rows.length === 0) {
+          setParseError('Geen reacties gevonden in dit bestand.')
+          return
+        }
         // Validate expected columns
         if (rows.length > 0 && !('username' in rows[0])) {
           setParseError('Kolom "username" niet gevonden. Controleer het bestandsformaat.')
@@ -127,7 +122,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
           setParseError('Kolom "text" niet gevonden. Controleer het bestandsformaat.')
           return
         }
-        setComments(rows)
+        setComments(usableComments(rows))
       },
       error(err) {
         setParseError(`Fout bij verwerken: ${err.message}`)
@@ -136,20 +131,15 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
   }
 
   function handleFilter() {
-    const answers = correctAnswer.split(',').filter(a => a.trim())
-    const matched = comments.filter(c => isCorrect(c.text, answers))
-    // Deduplicate by username (keep first comment)
-    const seen = new Set<string>()
-    const deduped = matched.filter(c => {
-      if (seen.has(c.username.toLowerCase())) return false
-      seen.add(c.username.toLowerCase())
-      return true
-    })
-    setEligible(deduped)
+    setEligible(eligibleComments(comments, correctAnswer))
     setStep('filter')
   }
 
   function handlePickWinner() {
+    // Een nieuwe trekking is een nieuwe uitslag, die ook opgeslagen moet kunnen
+    // worden. `winner` blijft staan: die doet niet mee aan de volgende ronde.
+    setSaved(false)
+    setSaveError(null)
     setPicking(true)
     setStep('winner')
   }
@@ -163,22 +153,28 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
   async function handleSave() {
     if (!winner) return
     setSaving(true)
-    await fetch('/api/giveaways', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        clientId,
-        title: title || `Giveaway ${new Date().toLocaleDateString('nl-BE')}`,
-        question,
-        correctAnswer,
-        winnerUsername: winner.username,
-        totalComments: comments.length,
-        eligibleCount: eligible.length,
-      }),
-    })
-    setSaved(true)
-    await loadHistory()
+    setSaveError(null)
+    try {
+      const res = await fetch('/api/giveaways', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId,
+          title: title || `Giveaway ${new Date().toLocaleDateString('nl-BE')}`,
+          question,
+          correctAnswer,
+          winnerUsername: winner.username,
+          totalComments: comments.length,
+          eligibleCount: eligible.length,
+        }),
+      })
+      if (!res.ok) throw new Error()
+      setSaved(true)
+    } catch {
+      setSaveError('Opslaan mislukt. Noteer de winnaar en probeer opnieuw.')
+    }
     setSaving(false)
+    await loadHistory().catch(() => setHistoryError('Geschiedenis laden mislukt.'))
   }
 
   function handleReset() {
@@ -191,6 +187,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
     setEligible([])
     setWinner(null)
     setSaved(false)
+    setSaveError(null)
     setPicking(false)
     setParseError(null)
     setShowAll(false)
@@ -198,8 +195,14 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
 
   async function handleDelete(id: string) {
     setDeletingId(id)
-    await fetch(`/api/giveaways?id=${id}`, { method: 'DELETE' })
-    await loadHistory()
+    setHistoryError(null)
+    try {
+      const res = await fetch(`/api/giveaways?id=${id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error()
+      await loadHistory()
+    } catch {
+      setHistoryError('Verwijderen mislukt.')
+    }
     setDeletingId(null)
   }
 
@@ -257,7 +260,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
 
               <div>
                 <label className="block text-xs text-zinc-500 mb-1.5">
-                  Correct antwoord <span className="text-zinc-700">— meerdere variaties? Scheid met komma</span>
+                  Correct antwoord <span className="text-zinc-700">— meerdere variaties? Scheid met komma. Alleen hele woorden tellen</span>
                 </label>
                 <input
                   value={correctAnswer}
@@ -361,7 +364,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
 
           {/* STEP 3: ANIMATION */}
           {step === 'winner' && picking && (
-            <WinnerAnimation candidates={eligible} onDone={handleWinnerDone} />
+            <WinnerAnimation candidates={drawCandidates(eligible, winner)} onDone={handleWinnerDone} />
           )}
 
           {/* STEP 4: DONE */}
@@ -390,7 +393,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
                 </button>
 
                 <button
-                  onClick={() => { setWinner(null); setPicking(true); setStep('winner'); setTimeout(() => setPicking(false), 50); handlePickWinner() }}
+                  onClick={handlePickWinner}
                   className="flex items-center gap-2 px-4 py-2 text-sm text-zinc-400 hover:text-sh-grey bg-zinc-800 border border-zinc-700 rounded-lg transition-colors"
                 >
                   <RefreshCw size={13} />
@@ -404,6 +407,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
                   Nieuwe giveaway
                 </button>
               </div>
+              {saveError && <p className="text-xs text-red-400">{saveError}</p>}
             </div>
           )}
         </div>
@@ -412,6 +416,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
       {/* ── HISTORY ── */}
       <div>
         <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-3">Geschiedenis</h3>
+        {historyError && <p className="text-xs text-red-400 mb-2">{historyError}</p>}
 
         {loadingHistory ? (
           <div className="flex justify-center py-8"><Loader2 size={18} className="animate-spin text-zinc-600" /></div>
