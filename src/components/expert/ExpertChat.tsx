@@ -112,12 +112,14 @@ export default function ExpertChat({ clientId, clientName }: Props) {
       .from('expert_messages')
       .select('session_id, content, created_at, role')
       .eq('client_id', clientId)
-      .order('created_at', { ascending: true })
+      // Nieuwste eerst: de database geeft hoogstens 1000 rijen terug, en dan
+      // moeten de oudste wegvallen, niet het gesprek van vandaag.
+      .order('created_at', { ascending: false })
 
     const map = new Map<string, Session>()
     const customTitles: Record<string, string> = {}
 
-    for (const msg of data ?? []) {
+    for (const msg of (data ?? []).reverse()) {
       // Parse custom titles from meta messages
       if (msg.role === 'meta') {
         try { customTitles[msg.session_id] = JSON.parse(msg.content).title } catch { /* ignore */ }
@@ -150,9 +152,9 @@ export default function ExpertChat({ clientId, clientName }: Props) {
       .select('*')
       .eq('client_id', clientId)
       .eq('session_id', sessionId)
-      .order('created_at', { ascending: true })
+      .order('created_at', { ascending: false })
       .limit(100)
-    setMessages(((data as ChatMessage[]) ?? []).filter(m => m.role !== 'meta'))
+    setMessages(((data as ChatMessage[]) ?? []).reverse().filter(m => m.role !== 'meta'))
     setLoadingMessages(false)
   }, [clientId])
 
@@ -199,12 +201,18 @@ export default function ExpertChat({ clientId, clientName }: Props) {
   async function handleDeleteSession(sessionId: string, e: React.MouseEvent) {
     e.stopPropagation()
     setDeletingSessionId(sessionId)
-    await supabase.from('expert_messages').delete()
+    // Met select: zonder recht geeft de database geen fout, maar nul rijen.
+    const { data: gone, error } = await supabase.from('expert_messages').delete()
       .eq('client_id', clientId)
       .eq('session_id', sessionId)
+      .select('id')
+    setDeletingSessionId(null)
+    if (error || !gone?.length) {
+      alert('Het gesprek kon niet verwijderd worden.')
+      return
+    }
     setSessions(prev => prev.filter(s => s.session_id !== sessionId))
     if (sessionId === currentSessionId) handleNewSession()
-    setDeletingSessionId(null)
   }
 
   // ── Rename session ────────────────────────────────────────
@@ -212,10 +220,6 @@ export default function ExpertChat({ clientId, clientName }: Props) {
     const title = renameValue.trim()
     setRenamingId(null)
     if (!title) return
-
-    setSessions(prev => prev.map(s =>
-      s.session_id === sessionId ? { ...s, customTitle: title } : s
-    ))
 
     const { data: existing } = await supabase
       .from('expert_messages')
@@ -225,14 +229,18 @@ export default function ExpertChat({ clientId, clientName }: Props) {
       .eq('role', 'meta')
       .maybeSingle()
 
-    if (existing) {
-      await supabase.from('expert_messages')
-        .update({ content: JSON.stringify({ title }) })
-        .eq('id', existing.id)
-    } else {
-      await supabase.from('expert_messages')
-        .insert({ client_id: clientId, session_id: sessionId, role: 'meta', content: JSON.stringify({ title }) })
+    const content = JSON.stringify({ title })
+    const { data: stored, error } = existing
+      ? await supabase.from('expert_messages').update({ content }).eq('id', existing.id).select('id')
+      : await supabase.from('expert_messages')
+          .insert({ client_id: clientId, session_id: sessionId, role: 'meta', content }).select('id')
+    if (error || !stored?.length) {
+      alert('De naam kon niet bewaard worden.')
+      return
     }
+    setSessions(prev => prev.map(s =>
+      s.session_id === sessionId ? { ...s, customTitle: title } : s
+    ))
   }
 
   // ── Send message ──────────────────────────────────────────
