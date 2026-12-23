@@ -72,11 +72,11 @@ describe('copy', () => {
   })
   it('krijgt de kennisbank mee, en zwijgt erover als die leeg is', async () => {
     await (await generate()).text()
-    expect(state.prompt).not.toMatch(/kennisbank/i)
+    expect(state.prompt).not.toMatch(/afspraken/i)
     state.tables.client_knowledge = [{ question_key: 'custom:1', title: 'Verboden', answer: 'Geen gokwoorden', sort_order: 0 }]
     await (await generate()).text()
     expect(state.prompt).toContain('Geen gokwoorden')
-    expect(state.prompt).toContain('Volg de kennisbank')
+    expect(state.prompt).toContain('OVERIGE AFSPRAKEN')
   })
 })
 
