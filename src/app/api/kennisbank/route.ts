@@ -68,6 +68,10 @@ export async function PUT(req: NextRequest) {
       client_id: clientId,
       question_key,
       answer: (value as string).trim(),
+      // Ook hier invullen: in één upsert krijgt een rij zonder deze kolommen
+      // null zodra een eigen sectie ze wel heeft, en dan weigert de database.
+      title: null,
+      sort_order: 0,
       updated_at: now,
       updated_by: user.email,
     })) as Record<string, unknown>[]
