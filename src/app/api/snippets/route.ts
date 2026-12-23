@@ -1,27 +1,65 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { hasClientAccess } from '@/lib/auth-permissions'
+import { createClient, createAdminClient } from '@/lib/supabase/server'
+import { hasClientAccess, isAdminUser } from '@/lib/auth-permissions'
 import { clientToolOff } from '@/lib/client-tools-server'
 import Anthropic from '@anthropic-ai/sdk'
-import { parseSnippets } from '@/lib/snippets'
+import { checkQuotes, parseSnippets } from '@/lib/snippets'
 
 export const maxDuration = 300
 
-export async function POST(request: NextRequest) {
+const RUN_COLUMNS = 'id, title, snippets, created_by, created_at'
+
+async function allowed(clientId: string | null) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Niet ingelogd' }, { status: 401 })
+  if (!clientId || !hasClientAccess(user, clientId)) {
+    return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
+  }
+  return (await clientToolOff(clientId, 'snippets')) ?? user
+}
 
+// De laatste bewaarde zoekbeurten van deze klant.
+export async function GET(request: NextRequest) {
+  const clientId = new URL(request.url).searchParams.get('clientId')
+  const user = await allowed(clientId)
+  if (user instanceof Response) return user
+
+  const { data, error } = await createAdminClient().from('snippet_runs').select(RUN_COLUMNS)
+    .eq('client_id', clientId!).order('created_at', { ascending: false }).limit(20)
+  if (error) {
+    // Migratie 0113 nog niet gedraaid: dan is er gewoon nog niets bewaard.
+    if (error.code === '42P01' || error.code === 'PGRST205') return NextResponse.json({ runs: [] })
+    console.error('Snippets lezen mislukt:', error)
+    return NextResponse.json({ error: 'Kon de bewaarde snippets niet laden.' }, { status: 500 })
+  }
+  return NextResponse.json({ runs: data ?? [], me: user.email, admin: isAdminUser(user) })
+}
+
+// Alleen wie de zoekbeurt deed, of een admin.
+export async function DELETE(request: NextRequest) {
+  const { searchParams } = new URL(request.url)
+  const clientId = searchParams.get('clientId')
+  const id = searchParams.get('id')
+  const user = await allowed(clientId)
+  if (user instanceof Response) return user
+  if (!id) return NextResponse.json({ error: 'Ongeldig verzoek.' }, { status: 400 })
+
+  let query = createAdminClient().from('snippet_runs').delete().eq('id', id).eq('client_id', clientId!)
+  if (!isAdminUser(user)) query = query.eq('created_by', user.email ?? '')
+  const { data, error } = await query.select('id')
+  if (error || !data?.length) return NextResponse.json({ error: 'Verwijderen mislukt.' }, { status: error ? 500 : 403 })
+  return new NextResponse(null, { status: 204 })
+}
+
+export async function POST(request: NextRequest) {
   if (!process.env.ANTHROPIC_API_KEY) {
     return NextResponse.json({ error: 'ANTHROPIC_API_KEY niet ingesteld.' }, { status: 500 })
   }
 
-  const { clientId, transcript, podcastName } = await request.json()
-  if (!clientId || !hasClientAccess(user, clientId)) {
-    return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
-  }
-  const off = await clientToolOff(clientId, 'snippets')
-  if (off) return off
+  const { clientId, transcript, podcastName, title } = await request.json()
+  const user = await allowed(clientId)
+  if (user instanceof Response) return user
   if (!transcript?.trim()) {
     return NextResponse.json({ error: 'Transcript is leeg.' }, { status: 400 })
   }
@@ -64,9 +102,18 @@ ${transcript}`,
     })
 
     const raw = message.content[0].type === 'text' ? message.content[0].text : '[]'
-    const snippets = parseSnippets(raw)
+    const snippets = checkQuotes(parseSnippets(raw), transcript)
     if (snippets.length === 0) throw new Error('Geen bruikbare snippets in het antwoord')
-    return NextResponse.json({ snippets })
+
+    // Mislukt het bewaren, dan krijgt de gebruiker zijn snippets toch.
+    const name = typeof title === 'string' && title.trim()
+      ? title.trim()
+      : transcript.replace(/\s+/g, ' ').trim().slice(0, 60)
+    const { data: run, error } = await createAdminClient().from('snippet_runs')
+      .insert({ client_id: clientId, title: name, snippets, created_by: user.email })
+      .select(RUN_COLUMNS).single()
+    if (error) console.error('Snippets bewaren mislukt:', error)
+    return NextResponse.json({ snippets, run: run ?? null })
   } catch (err) {
     console.error('Snippets Claude error:', err)
     return NextResponse.json({ error: 'Kon snippets niet verwerken. Probeer opnieuw.' }, { status: 500 })
