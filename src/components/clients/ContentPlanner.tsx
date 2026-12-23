@@ -3,7 +3,7 @@
 import { useState, useEffect, Fragment } from 'react'
 import { Plus, Trash2, Send, Copy, Check, Loader2, UserPlus, X, AlertCircle } from 'lucide-react'
 import { AsanaEmailLine, useAsanaStatus } from './AsanaEmailLine'
-import { mergePlannerPushed, plannerDone, plannerPushedAfterEdit, type PlannerPushed } from '@/lib/asana-push-state'
+import { mergePlannerPushed, plannerDone, plannerPushedAfterEdit, plannerUnsent, type PlannerPushed } from '@/lib/asana-push-state'
 
 interface Row {
   id: string
@@ -162,7 +162,16 @@ export default function ContentPlanner({
           fetch(`/api/content-planner/members?clientId=${clientId}`),
           fetch(`/api/content-planner/config?clientId=${clientId}`),
         ])
-        if (mRes.ok) setMembers(await mRes.json())
+        if (mRes.ok) {
+          const loaded: Member[] = await mRes.json()
+          setMembers(loaded)
+          // De eerste rijen bestaan al voor het team geladen is. Geef lege rijen
+          // alsnog de standaarddesigner, net als elke rij die je toevoegt.
+          const first = loaded.find(m => m.roles.includes('designer'))?.contact_name
+          if (first) {
+            setRows(prev => prev.map(r => (r.designer || r.title.trim() || r.date ? r : { ...r, designer: first })))
+          }
+        }
         if (cRes.ok) {
           const cfg = await cRes.json()
           setConfig(cfg)
@@ -217,13 +226,16 @@ export default function ContentPlanner({
   })
   const filledRows = rows.filter(r => r.title.trim())
   const pushableRows = rows.filter(r => r.title.trim() && r.date && !plannerDone(r.pushed))
+  // Zonder designer mislukt de creatietaak altijd, dus dat moet vóór de push.
+  const withoutDesigner = pushableRows.filter(r => !designers.some(d => d.contact_name === r.designer))
   const pushedCount = rows.filter(r => plannerDone(r.pushed)).length
   const memberEmails = new Set(members.map(m => m.contact_email))
   const availableContacts = teamContacts.filter(c => c.email && !memberEmails.has(c.email))
   const canPush =
     !!config?.asana_project_gid &&
     members.some(m => m.roles.includes('pm')) &&
-    pushableRows.length > 0
+    pushableRows.length > 0 &&
+    withoutDesigner.length === 0
 
   function defaultDesigner() {
     return designers[0]?.contact_name ?? ''
@@ -323,16 +335,16 @@ export default function ContentPlanner({
     }
   }
 
-  function resetRows() {
+  // Wist alleen wat volledig in Asana staat; mislukte en nieuwe posts blijven.
+  function handleReset() {
+    if (!confirm('De posts die in Asana staan uit de planning wissen? Wat nog niet verstuurd is, blijft staan.')) return
     const d = defaultDesigner()
-    setRows(Array.from({ length: 6 }, () => emptyRow(d)))
+    setRows(prev => {
+      const left = plannerUnsent(prev)
+      return left.length > 0 ? left : Array.from({ length: 6 }, () => emptyRow(d))
+    })
     setPushResults(null)
     setPushError(null)
-    try { localStorage.removeItem(STORAGE_KEY) } catch {}
-  }
-
-  function handleReset() {
-    resetRows()
   }
 
   // Elke wijziging in Config loopt hierlangs: alleen bij een geslaagd antwoord
@@ -546,7 +558,7 @@ export default function ContentPlanner({
                       <span className="text-zinc-300 flex-1">{r.rowTitle}</span>
                       {(!r.pm.ok || !r.designer.ok) && (
                         <span className="text-red-400 text-xs">
-                          {r.pm.error || r.designer.error}
+                          {[r.pm.error, r.designer.error].filter(Boolean).join(' · ')}
                         </span>
                       )}
                     </div>
@@ -557,7 +569,7 @@ export default function ContentPlanner({
                     onClick={handleReset}
                     className="px-4 py-2 bg-white text-zinc-900 rounded-lg text-sm font-medium hover:bg-zinc-100 transition-colors"
                   >
-                    Planning resetten
+                    Verstuurde posts wissen
                   </button>
                   <button
                     onClick={() => { setPushResults(null); setPushError(null) }}
@@ -579,6 +591,17 @@ export default function ContentPlanner({
                         : !config?.asana_project_gid
                         ? 'Stel het Asana Project GID in via het Config-tabblad.'
                         : 'Voeg een PM toe via het Config-tabblad.'}
+                    </span>
+                  </div>
+                )}
+
+                {!loadingData && withoutDesigner.length > 0 && (
+                  <div className="flex items-start gap-2 px-4 py-3 mb-4 bg-amber-500/10 border border-amber-500/20 rounded-lg text-sm text-amber-400">
+                    <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
+                    <span>
+                      {designers.length === 0
+                        ? 'Voeg een designer toe via het Config-tabblad voor je naar Asana pusht.'
+                        : `Kies nog een designer voor: ${withoutDesigner.map(r => r.title.trim()).join(', ')}.`}
                     </span>
                   </div>
                 )}

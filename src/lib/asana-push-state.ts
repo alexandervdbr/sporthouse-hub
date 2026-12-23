@@ -17,6 +17,12 @@ export function mergePlannerPushed(
   return { pm: !!pushed?.pm || result.pm.ok, designer: !!pushed?.designer || result.designer.ok }
 }
 
+// Na een push ruimt "Verstuurde posts wissen" alleen op wat volledig in Asana
+// staat. Al de rest blijft, behalve lege rijen.
+export function plannerUnsent<T extends { title: string; date: string; notes: string; pushed?: PlannerPushed }>(rows: T[]): T[] {
+  return rows.filter(r => !plannerDone(r.pushed) && !!(r.title.trim() || r.date || r.notes.trim()))
+}
+
 // Een andere titel of datum is een andere post en moet dus opnieuw kunnen. Een
 // andere designer raakt alleen de taak van de designer.
 export function plannerPushedAfterEdit(pushed: PlannerPushed | undefined, field: string): PlannerPushed | undefined {

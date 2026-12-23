@@ -9,9 +9,11 @@ export interface GiveawayComment {
   username: string
 }
 
-// Kleine letters en zonder accenten: "Mbappé" en "mbappe" zijn hetzelfde.
+// Kleine letters en zonder accenten: "Mbappé" en "mbappe" zijn hetzelfde. Ook
+// een score telt hoe ze ook getypt is: "3 - 1" en "3–1" zijn "3-1".
 function normalize(s: string): string {
   return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+    .replace(/(?<=\p{N})\s*[-–—]\s*(?=\p{N})/gu, '-')
 }
 
 // Zoekt het antwoord als heel woord, niet als stukje van een ander woord.
@@ -38,12 +40,14 @@ export function usableComments(rows: Partial<GiveawayComment>[]): GiveawayCommen
     typeof r.username === 'string' && r.username.trim() !== '' && typeof r.text === 'string')
 }
 
-// Eén deelname per persoon: de eerste juiste reactie telt.
+// Eén deelname per persoon: de eerste juiste reactie telt. Zonder antwoord doet
+// iedereen mee die reageerde.
 export function eligibleComments(comments: GiveawayComment[], correctAnswer: string): GiveawayComment[] {
+  const everyone = !correctAnswer.trim()
   const answers = correctAnswer.split(',').filter(a => a.trim())
   const seen = new Set<string>()
   return comments.filter(c => {
-    if (!isCorrect(c.text, answers)) return false
+    if (!everyone && !isCorrect(c.text, answers)) return false
     const key = c.username.trim().toLowerCase()
     if (seen.has(key)) return false
     seen.add(key)
@@ -51,9 +55,9 @@ export function eligibleComments(comments: GiveawayComment[], correctAnswer: str
   })
 }
 
-// Bij "opnieuw kiezen" doet de vorige winnaar niet meer mee, tenzij die de
-// enige is.
-export function drawCandidates(eligible: GiveawayComment[], previous: GiveawayComment | null): GiveawayComment[] {
-  const others = eligible.filter(c => c !== previous)
+// Bij "opnieuw kiezen" doet wie al getrokken is niet meer mee, tenzij iedereen
+// al aan de beurt was.
+export function drawCandidates(eligible: GiveawayComment[], drawn: GiveawayComment[]): GiveawayComment[] {
+  const others = eligible.filter(c => !drawn.includes(c))
   return others.length > 0 ? others : eligible
 }
