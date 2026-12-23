@@ -6,7 +6,7 @@ import { join } from 'node:path'
 // 'vergaderingen', en de Copy Generator krijgt de kennisbank mee.
 
 type Row = Record<string, unknown>
-const state = { user: null as unknown, tables: {} as Record<string, Row[]>, error: null as unknown, prompt: '', writes: [] as string[] }
+const state = { user: null as unknown, tables: {} as Record<string, Row[]>, error: null as unknown, prompt: '', sent: [] as string[], chunks: [] as unknown[], writes: [] as string[] }
 
 function from(table: string) {
   let op = 'select'
@@ -25,8 +25,12 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from }) }))
 vi.mock('@anthropic-ai/sdk', () => ({
   default: class {
+    beta = { messages: { stream: (a: { system: string; messages: { content: string }[] }) => {
+      state.prompt = a.system
+      state.sent = a.messages.map(m => m.content)
+      return (async function* () { yield* state.chunks })()
+    } } }
     messages = {
-      stream: (a: { system: string }) => { state.prompt = a.system; return (async function* () {})() },
       create: async () => ({ content: [{ type: 'text', text: 'samenvatting' }] }),
     }
   },
@@ -37,9 +41,14 @@ const client = (tools: Record<string, boolean> = {}, category = 'klant') =>
   [{ name: 'K', category, client_tools: Object.entries(tools).map(([tool_id, enabled]) => ({ tool_id, enabled })) }]
 const post = (body: unknown) => new Request('http://x/', { method: 'POST', body: JSON.stringify(body) }) as never
 
+const answer = (text: string, stop_reason = 'end_turn') => [
+  { type: 'content_block_delta', delta: { type: 'text_delta', text } },
+  { type: 'message_delta', delta: { stop_reason } },
+]
+
 beforeEach(() => {
   vi.stubEnv('ANTHROPIC_API_KEY', 'test')
-  Object.assign(state, { user: account([]), tables: { clients: client() }, error: null, prompt: '', writes: [] })
+  Object.assign(state, { user: account([]), tables: { clients: client() }, error: null, prompt: '', sent: [], chunks: answer('1. Hallo'), writes: [] })
 })
 
 describe('clientToolOff', () => {
@@ -77,6 +86,51 @@ describe('copy', () => {
     await (await generate()).text()
     expect(state.prompt).toContain('Geen gokwoorden')
     expect(state.prompt).toContain('OVERIGE AFSPRAKEN')
+  })
+  it('stuurt het hele gesprek mee, met vaste feedback', async () => {
+    const { POST } = await import('@/app/api/copy/route')
+    state.tables.copy_feedback = [{ feedback: 'Nooit met een vraag beginnen', example: null }]
+    const res = await POST(post({ clientId: 'c', clientName: 'K', messages: [{ role: 'user', content: 'Derby' }, { role: 'assistant', content: '1. A' }, { role: 'user', content: 'Korter' }] }))
+    expect(await res.text()).toBe('1. Hallo')
+    expect(state.sent).toEqual(['Brief: Derby\n\nGenereer 10 copy-opties.', '1. A', 'Korter'])
+    expect(state.prompt).toContain('Nooit met een vraag beginnen')
+  })
+  it('breekt af bij een leeg of geweigerd antwoord, en weigert een lege brief', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const chunks of [[], answer('half', 'refusal')]) {
+      state.chunks = chunks
+      await expect((await generate()).text()).rejects.toThrow()
+    }
+    quiet.mockRestore()
+    const { POST } = await import('@/app/api/copy/route')
+    expect((await POST(post({ clientId: 'c', clientName: 'K', messages: [], brief: ' ' }))).status).toBe(400)
+  })
+})
+
+describe('vaste feedback', () => {
+  const run = async (feedback = 'Korter') => {
+    const { POST, DELETE } = await import('@/app/api/copy/feedback/route')
+    return [
+      (await POST(post({ clientId: 'c', feedback }))).status,
+      (await DELETE(new Request('http://x/?clientId=c&id=1', { method: 'DELETE' }) as never)).status,
+    ]
+  }
+  it('vraagt het recht op stijlvoorbeelden, de klant en een actieve tool', async () => {
+    expect(await run()).toEqual([403, 403])
+    state.user = account(['stijlvoorbeelden'], ['anders'])
+    expect(await run()).toEqual([403, 403])
+    state.user = account(['stijlvoorbeelden'])
+    state.tables.clients = client({ copy: false })
+    expect(await run()).toEqual([403, 403])
+    expect(state.writes).toEqual([])
+    state.tables.clients = client()
+    expect(await run()).toEqual([200, 200])
+    expect(state.writes).toEqual(['insert copy_feedback', 'delete copy_feedback'])
+  })
+  it('weigert lege en te lange feedback', async () => {
+    state.user = account(['stijlvoorbeelden'])
+    expect((await run('  '))[0]).toBe(400)
+    expect((await run('x'.repeat(1001)))[0]).toBe(400)
   })
 })
 

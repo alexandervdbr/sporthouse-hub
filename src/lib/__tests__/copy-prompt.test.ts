@@ -34,4 +34,10 @@ describe('buildCopyPrompt', () => {
     expect(build({ brief: 'Man of the Match: Vanaken' })).toContain('#jupilerMOTM')
     expect(build({ brief: 'Speeldag 3' })).not.toContain('#jupilerMOTM')
   })
+  it('zet vaste feedback na de stijlvoorbeelden, met de copy waarover ze ging', () => {
+    const p = build({ examples: [{ content: 'Voorbeeld', platform: null }], feedback: [{ feedback: 'Te braaf', example: 'Wat een\nmatch' }] })
+    expect(p.indexOf('Voorbeeld')).toBeLessThan(p.indexOf('- Te braaf'))
+    expect(p).toContain('"Wat een match"')
+    expect(build()).not.toContain('FEEDBACK')
+  })
 })
