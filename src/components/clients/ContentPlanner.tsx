@@ -3,17 +3,9 @@
 import { useState, useEffect, Fragment } from 'react'
 import { Plus, Trash2, Send, Copy, Check, Loader2, UserPlus, X, AlertCircle } from 'lucide-react'
 import { AsanaEmailLine, useAsanaStatus } from './AsanaEmailLine'
-import { mergePlannerPushed, plannerDone, plannerPushedAfterEdit, plannerUnsent, type PlannerPushed } from '@/lib/asana-push-state'
-
-interface Row {
-  id: string
-  date: string
-  title: string
-  designer: string
-  notes: string
-  notesOpen: boolean
-  pushed?: PlannerPushed
-}
+import { mergePlannerPushed, plannerDone, plannerUnsent } from '@/lib/asana-push-state'
+import { usePlannerRows } from './usePlannerRows'
+import type { PlannerRow as Row } from '@/lib/planner-rows'
 
 interface Member {
   id: string
@@ -38,14 +30,6 @@ interface RowResult {
   rowTitle: string
   pm: TaskResult
   designer: TaskResult
-}
-
-function uid() {
-  return '_' + Math.random().toString(36).slice(2, 9)
-}
-
-function emptyRow(defaultDesigner = ''): Row {
-  return { id: uid(), date: '', title: '', designer: defaultDesigner, notes: '', notesOpen: false }
 }
 
 function fmtDateShort(d: string) {
@@ -84,10 +68,9 @@ export default function ContentPlanner({
   clientName: string
   isAdmin: boolean
 }) {
-  const STORAGE_KEY = `cp_rows_${clientId}`
-
   const [activeTab, setActiveTab] = useState<'planning' | 'whatsapp' | 'stats' | 'config'>('planning')
-  const [rows, setRows] = useState<Row[]>([])
+  const planner = usePlannerRows(clientId)
+  const { rows, setDefaultDesigner } = planner
   const [members, setMembers] = useState<Member[]>([])
   // Welk adres elk lid in Asana heeft en of het gevonden wordt — alleen in de config-tab
   const asana = useAsanaStatus(members.map(m => m.contact_email), activeTab === 'config' && isAdmin)
@@ -131,28 +114,6 @@ export default function ContentPlanner({
   } | null>(null)
   const [loadingStats, setLoadingStats] = useState(false)
 
-  // Load rows from localStorage
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        setRows(JSON.parse(saved))
-      } else {
-        setRows(Array.from({ length: 6 }, () => emptyRow()))
-      }
-    } catch {
-      setRows(Array.from({ length: 6 }, () => emptyRow()))
-    }
-  }, [STORAGE_KEY])
-
-  // Persist rows to localStorage
-  useEffect(() => {
-    if (rows.length === 0) return
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(rows))
-    } catch {}
-  }, [rows, STORAGE_KEY])
-
   // Fetch members + config
   useEffect(() => {
     async function load() {
@@ -168,9 +129,7 @@ export default function ContentPlanner({
           // De eerste rijen bestaan al voor het team geladen is. Geef lege rijen
           // alsnog de standaarddesigner, net als elke rij die je toevoegt.
           const first = loaded.find(m => m.roles.includes('designer'))?.contact_name
-          if (first) {
-            setRows(prev => prev.map(r => (r.designer || r.title.trim() || r.date ? r : { ...r, designer: first })))
-          }
+          if (first) setDefaultDesigner(first)
         }
         if (cRes.ok) {
           const cfg = await cRes.json()
@@ -183,7 +142,7 @@ export default function ContentPlanner({
       }
     }
     load()
-  }, [clientId])
+  }, [clientId, setDefaultDesigner])
 
   // Fetch team contacts for config tab
   useEffect(() => {
@@ -237,34 +196,15 @@ export default function ContentPlanner({
     pushableRows.length > 0 &&
     withoutDesigner.length === 0
 
-  function defaultDesigner() {
-    return designers[0]?.contact_name ?? ''
-  }
-
-  function addRow() {
-    setRows(prev => [...prev, emptyRow(defaultDesigner())])
-  }
-
-  function addRows5() {
-    const d = defaultDesigner()
-    setRows(prev => [...prev, ...Array.from({ length: 5 }, () => emptyRow(d))])
-  }
-
-  function updateRow(id: string, field: keyof Row, value: string | boolean) {
-    setRows(prev => prev.map(r => (r.id === id ? { ...r, [field]: value, pushed: plannerPushedAfterEdit(r.pushed, field) } : r)))
-  }
-
   function deleteRow(id: string) {
-    setRows(prev => prev.filter(r => r.id !== id))
+    planner.remove([id])
   }
 
   function clearPlanning() {
-    if (!confirm('Ben je zeker dat je de planning wil wissen?')) return
-    const d = defaultDesigner()
-    setRows(Array.from({ length: 6 }, () => emptyRow(d)))
+    if (!confirm('De hele planning wissen? Ze verdwijnt ook bij je collega\'s.')) return
+    planner.remove(rows.map(r => r.id))
     setPushResults(null)
     setPushError(null)
-    try { localStorage.removeItem(STORAGE_KEY) } catch {}
   }
 
   // WhatsApp
@@ -297,17 +237,28 @@ export default function ContentPlanner({
   // Asana push
   async function handlePush() {
     if (!canPush) return
-    const sent = pushableRows
     setPushing(true)
     setPushResults(null)
     setPushError(null)
     try {
+      // Eerst bewaren: zo weten we ook wat een collega intussen al verstuurde.
+      if (!(await planner.flush())) {
+        setPushError('Je planning kon niet bewaard worden, dus er is niets verstuurd. Probeer het opnieuw.')
+        return
+      }
+      await planner.refresh()
+      const sent = planner.latest().filter(r => r.title.trim() && r.date && !plannerDone(r.pushed))
+      if (sent.length === 0) {
+        setPushError('Alles staat al in Asana.')
+        return
+      }
       const res = await fetch('/api/content-planner/asana-push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           clientId,
           rows: sent.map(r => ({
+            id: r.id,
             date: r.date,
             title: r.title,
             designer: r.designer,
@@ -322,10 +273,10 @@ export default function ContentPlanner({
       } else {
         const results = data.results as RowResult[]
         const byId = new Map(sent.map((r, i) => [r.id, results[i]]))
-        setRows(prev => prev.map(r => {
+        planner.markPushed(r => {
           const result = byId.get(r.id)
           return result ? { ...r, pushed: mergePlannerPushed(r.pushed, result) } : r
-        }))
+        })
         setPushResults(results)
       }
     } catch {
@@ -337,12 +288,9 @@ export default function ContentPlanner({
 
   // Wist alleen wat volledig in Asana staat; mislukte en nieuwe posts blijven.
   function handleReset() {
-    if (!confirm('De posts die in Asana staan uit de planning wissen? Wat nog niet verstuurd is, blijft staan.')) return
-    const d = defaultDesigner()
-    setRows(prev => {
-      const left = plannerUnsent(prev)
-      return left.length > 0 ? left : Array.from({ length: 6 }, () => emptyRow(d))
-    })
+    if (!confirm('De posts die in Asana staan uit de planning wissen, ook bij je collega\'s? Wat nog niet verstuurd is, blijft staan.')) return
+    const keep = new Set(plannerUnsent(rows).map(r => r.id))
+    planner.remove(rows.filter(r => !keep.has(r.id)).map(r => r.id))
     setPushResults(null)
     setPushError(null)
   }
@@ -540,7 +488,16 @@ export default function ContentPlanner({
         {/* ── Planning ── */}
         {activeTab === 'planning' && (
           <>
-            {pushResults ? (
+            {planner.status === 'loading' ? (
+              <div className="flex items-center justify-center gap-2 py-16 text-sm text-zinc-500">
+                <Loader2 size={14} className="animate-spin" /> Planning laden…
+              </div>
+            ) : planner.status === 'failed' ? (
+              <p className="py-16 text-center text-sm text-red-400">
+                De planning kon niet geladen worden.{' '}
+                <button onClick={planner.reload} className="underline hover:text-red-300">Opnieuw proberen</button>
+              </p>
+            ) : pushResults ? (
               <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
                 <h3 className="text-sm font-semibold text-white mb-4">
                   {pushResults.every(r => r.pm.ok && r.designer.ok)
@@ -606,6 +563,16 @@ export default function ContentPlanner({
                   </div>
                 )}
 
+                {planner.saveError && (
+                  <div className="flex items-start gap-2 px-4 py-3 mb-4 bg-red-500/10 border border-red-500/20 rounded-lg text-sm text-red-400">
+                    <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
+                    <span>
+                      Je laatste wijzigingen zijn niet bewaard.{' '}
+                      <button onClick={() => planner.flush()} className="underline hover:text-red-300">Opnieuw proberen</button>
+                    </span>
+                  </div>
+                )}
+
                 {pushError && (
                   <div className="flex items-start gap-2 px-4 py-3 mb-4 bg-red-500/10 border border-red-500/20 rounded-lg text-sm text-red-400">
                     <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
@@ -636,7 +603,7 @@ export default function ContentPlanner({
                         <input
                           type="date"
                           value={row.date}
-                          onChange={e => updateRow(row.id, 'date', e.target.value)}
+                          onChange={e => planner.update(row.id, 'date', e.target.value)}
                           className="w-full bg-zinc-800/60 border border-zinc-700/60 rounded-lg text-zinc-200 text-sm px-2.5 py-2 outline-none focus:border-zinc-600 [color-scheme:dark]"
                         />
                       </div>
@@ -646,7 +613,7 @@ export default function ContentPlanner({
                         <input
                           type="text"
                           value={row.title}
-                          onChange={e => updateRow(row.id, 'title', e.target.value)}
+                          onChange={e => planner.update(row.id, 'title', e.target.value)}
                           placeholder="Schrijf de titel / insteek…"
                           className="w-full bg-zinc-800/60 border border-zinc-700/60 rounded-lg text-zinc-200 text-sm px-2.5 py-2 outline-none focus:border-zinc-600 placeholder:text-zinc-600"
                         />
@@ -656,7 +623,7 @@ export default function ContentPlanner({
                         <label className="block text-[10px] uppercase tracking-wide text-zinc-600 mb-1">Designer</label>
                         <select
                           value={row.designer}
-                          onChange={e => updateRow(row.id, 'designer', e.target.value)}
+                          onChange={e => planner.update(row.id, 'designer', e.target.value)}
                           className="w-full bg-zinc-800/60 border border-zinc-700/60 rounded-lg text-zinc-200 text-sm px-2.5 py-2 outline-none focus:border-zinc-600"
                         >
                           <option value="">—</option>
@@ -670,7 +637,7 @@ export default function ContentPlanner({
                         <label className="block text-[10px] uppercase tracking-wide text-zinc-600 mb-1">Notities</label>
                         <textarea
                           value={row.notes}
-                          onChange={e => updateRow(row.id, 'notes', e.target.value)}
+                          onChange={e => planner.update(row.id, 'notes', e.target.value)}
                           placeholder="Extra info, links, opmerkingen…"
                           rows={2}
                           className="w-full bg-zinc-800/60 border border-zinc-700/60 rounded-lg text-sm text-zinc-300 placeholder:text-zinc-600 px-2.5 py-2 outline-none focus:border-zinc-600 resize-none"
@@ -680,10 +647,10 @@ export default function ContentPlanner({
                   ))}
 
                   <div className="flex flex-wrap gap-4 px-1">
-                    <button onClick={addRow} className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-300 transition-colors">
+                    <button onClick={() => planner.add(1)} className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-300 transition-colors">
                       <Plus size={14} /> Rij toevoegen
                     </button>
-                    <button onClick={addRows5} className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-300 transition-colors">
+                    <button onClick={() => planner.add(5)} className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-300 transition-colors">
                       <Plus size={14} /> 5 rijen
                     </button>
                   </div>
@@ -711,7 +678,7 @@ export default function ContentPlanner({
                               <input
                                 type="date"
                                 value={row.date}
-                                onChange={e => updateRow(row.id, 'date', e.target.value)}
+                                onChange={e => planner.update(row.id, 'date', e.target.value)}
                                 className="w-full bg-transparent text-zinc-200 text-sm px-2 py-2 outline-none focus:bg-zinc-800/50 rounded transition-colors [color-scheme:dark]"
                               />
                             </td>
@@ -719,7 +686,7 @@ export default function ContentPlanner({
                               <input
                                 type="text"
                                 value={row.title}
-                                onChange={e => updateRow(row.id, 'title', e.target.value)}
+                                onChange={e => planner.update(row.id, 'title', e.target.value)}
                                 placeholder="Schrijf de titel / insteek…"
                                 className="w-full bg-transparent text-zinc-200 text-sm px-2 py-2 outline-none focus:bg-zinc-800/50 rounded transition-colors placeholder:text-zinc-500"
                               />
@@ -727,7 +694,7 @@ export default function ContentPlanner({
                             <td className="px-1">
                               <select
                                 value={row.designer}
-                                onChange={e => updateRow(row.id, 'designer', e.target.value)}
+                                onChange={e => planner.update(row.id, 'designer', e.target.value)}
                                 className="w-full bg-transparent text-zinc-200 text-sm px-2 py-2 outline-none focus:bg-zinc-800/50 rounded transition-colors appearance-none cursor-pointer"
                               >
                                 <option value="">—</option>
@@ -740,7 +707,7 @@ export default function ContentPlanner({
                             </td>
                             <td className="px-1 text-center">
                               <button
-                                onClick={() => updateRow(row.id, 'notesOpen', !row.notesOpen)}
+                                onClick={() => planner.toggleNotes(row.id)}
                                 title="Notities"
                                 className={`w-6 h-6 rounded flex items-center justify-center text-xs transition-colors mx-auto ${
                                   row.notes
@@ -767,7 +734,7 @@ export default function ContentPlanner({
                               <td colSpan={6} className="px-4 pb-3 pt-1">
                                 <textarea
                                   value={row.notes}
-                                  onChange={e => updateRow(row.id, 'notes', e.target.value)}
+                                  onChange={e => planner.update(row.id, 'notes', e.target.value)}
                                   placeholder="Extra info, links, opmerkingen…"
                                   rows={2}
                                   className="w-full bg-zinc-800/50 border border-zinc-700/50 rounded-lg text-sm text-zinc-300 placeholder:text-zinc-600 px-3 py-2 outline-none focus:border-zinc-600 resize-none transition-colors"
@@ -781,13 +748,13 @@ export default function ContentPlanner({
                   </table>
                   <div className="px-4 py-2.5 border-t border-zinc-800 flex gap-4">
                     <button
-                      onClick={addRow}
+                      onClick={() => planner.add(1)}
                       className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-300 transition-colors"
                     >
                       <Plus size={14} /> Rij toevoegen
                     </button>
                     <button
-                      onClick={addRows5}
+                      onClick={() => planner.add(5)}
                       className="flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-300 transition-colors"
                     >
                       <Plus size={14} /> 5 rijen
