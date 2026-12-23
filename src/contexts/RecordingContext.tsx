@@ -38,11 +38,24 @@ interface RecordingContextType {
   error:            string | null
   startRecording:   (clientId: string, clientName: string) => void
   stopRecording:    () => void
+  /** Zolang er opgenomen wordt maar nog niets verstaan is: wat er aan de hand is. */
+  silence:          string | null
+  /** Een transcript van elders gebruiken alsof het hier opgenomen is. */
+  loadTranscript:   (clientId: string, clientName: string, text: string) => void
   reset:            () => void
   clearError:       () => void
 }
 
 // ─── Context ──────────────────────────────────────────────────────────────────
+
+// Hoelang er niets verstaan mag worden voor we het melden.
+const SILENCE_AFTER = 12
+
+function silenceReason(lastError: string): string {
+  if (lastError === 'network') return 'Je browser krijgt geen verbinding met de spraakherkenning. Gebruik Google Chrome of Edge; andere browsers ondersteunen dit vaak niet.'
+  if (lastError === 'audio-capture') return 'Er is geen microfoon gevonden. Controleer of ze aangesloten is en of geen ander programma ze gebruikt.'
+  return 'Er is nog niets verstaan. Controleer of de juiste microfoon gekozen is in je browser.'
+}
 
 const RecordingContext = createContext<RecordingContextType | null>(null)
 
@@ -62,12 +75,15 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
   const [clientId,          setClientId]          = useState<string | null>(null)
   const [clientName,        setClientName]        = useState<string | null>(null)
   const [error,             setError]             = useState<string | null>(null)
+  const [silence,           setSilence]           = useState<string | null>(null)
 
   const recognitionRef  = useRef<ISpeechRecognition | null>(null)
   const isRecordingRef  = useRef(false)
   const timerRef        = useRef<ReturnType<typeof setInterval> | null>(null)
   const durationRef     = useRef(0)
   const interimRef      = useRef('')
+  const heardRef        = useRef(false)
+  const lastErrorRef    = useRef('')
 
   // ── Stop ───────────────────────────────────────────────────────────────────
   const stopRecording = useCallback(() => {
@@ -85,6 +101,9 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     recognitionRef.current = null
     if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null }
     setInterimTranscript('')
+    setSilence(null)
+    // Nooit stil verdwijnen: zonder tekst is er niets te bewaren, dus zeg waarom.
+    if (!heardRef.current) setError(prev => prev ?? `Er is geen transcript. ${silenceReason(lastErrorRef.current)}`)
     setStage('stopped')
   }, [])
 
@@ -114,6 +133,9 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     interimRef.current = ''
     setDuration(0)
     durationRef.current = 0
+    heardRef.current = false
+    lastErrorRef.current = ''
+    setSilence(null)
 
     const recognition = new SR()
     recognition.continuous     = true
@@ -128,6 +150,8 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
         else interim += r[0].transcript
       }
       interimRef.current = interim
+      heardRef.current = true
+      setSilence(null)
       setInterimTranscript(interim)
     }
 
@@ -138,10 +162,15 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
       // 'network'       → brief network hiccup
       // 'no-speech'     → silence, already handled
       const transient = ['no-speech', 'aborted', 'audio-capture', 'network']
-      if (transient.includes(event.error)) return
+      if (transient.includes(event.error)) {
+        if (event.error !== 'aborted') lastErrorRef.current = event.error
+        return
+      }
 
       // Fatal: user revoked microphone permission — actually stop.
-      setError(`Microfoon fout: ${event.error}`)
+      setError(event.error === 'not-allowed' || event.error === 'service-not-allowed'
+        ? 'Je browser mag de microfoon niet gebruiken. Geef toestemming via het icoon naast de adresbalk en probeer opnieuw.'
+        : `Microfoon fout: ${event.error}`)
       stopRecording()
     }
 
@@ -175,11 +204,28 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
     timerRef.current = setInterval(() => {
       durationRef.current += 1
       setDuration(durationRef.current)
+      if (!heardRef.current && durationRef.current >= SILENCE_AFTER) setSilence(silenceReason(lastErrorRef.current))
       // Auto-stop na 1.5 uur
       if (durationRef.current >= MAX_DURATION) {
         stopRecording()
       }
     }, 1000)
+  }
+
+  // ── Transcript van elders ──────────────────────────────────────────────────
+  function loadTranscript(cid: string, cname: string, text: string) {
+    if (isRecordingRef.current) {
+      setError('Er loopt al een opname. Stop die eerst.')
+      return
+    }
+    setError(null)
+    setClientId(cid)
+    setClientName(cname)
+    setDuration(0)
+    durationRef.current = 0
+    setInterimTranscript('')
+    setFinalTranscript(text.trim())
+    setStage('stopped')
   }
 
   // ── Reset ──────────────────────────────────────────────────────────────────
@@ -230,8 +276,8 @@ export function RecordingProvider({ children }: { children: React.ReactNode }) {
   return (
     <RecordingContext.Provider value={{
       stage, duration, finalTranscript, interimTranscript,
-      clientId, clientName, error,
-      startRecording, stopRecording, reset,
+      clientId, clientName, error, silence,
+      startRecording, stopRecording, loadTranscript, reset,
       clearError: () => setError(null),
     }}>
       {children}

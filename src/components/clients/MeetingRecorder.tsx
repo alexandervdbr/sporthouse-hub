@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Mic, Square, Copy, Printer, Save, Loader2, Check, AlertCircle } from 'lucide-react'
 import { useRecording } from '@/contexts/RecordingContext'
+import { cleanTranscript } from '@/lib/transcript'
 
 interface Props {
   clientId:   string
@@ -54,6 +55,8 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
   const [saved,      setSaved]      = useState(false)
   const [copied,     setCopied]     = useState(false)
   const [saveError,  setSaveError]  = useState('')
+  const [pasted,     setPasted]     = useState('')
+  const [pasteError, setPasteError] = useState('')
 
   // Als recording stopt (bijv. via floating bar) en er is een transcript → start samenvatting
   useEffect(() => {
@@ -85,19 +88,36 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
     }
   }
 
-  function handleStart() {
+  function confirmDiscard() {
     const unsaved = recording.stage === 'stopped' && recording.finalTranscript.trim() !== ''
-    if (unsaved && !confirm(`Het transcript van ${recording.clientName ?? 'de vorige opname'} is nog niet opgeslagen. Toch een nieuwe opname starten? Dan is het weg.`)) return
+    return !unsaved || confirm(`Het transcript van ${recording.clientName ?? 'de vorige opname'} is nog niet opgeslagen. Toch verdergaan? Dan is het weg.`)
+  }
+
+  function handleStart() {
+    if (!confirmDiscard()) return
     recording.startRecording(clientId, clientName)
+  }
+
+  function handleUseTranscript() {
+    if (!confirmDiscard()) return
+    recording.loadTranscript(clientId, clientName, pasted)
+    setPasted('')
+  }
+
+  async function handleTranscriptFile(file: File) {
+    setPasteError('')
+    if (file.size > 2 * 1024 * 1024) {
+      setPasteError('Dit bestand is te groot voor een transcript (max 2 MB).')
+      return
+    }
+    setPasted(cleanTranscript(await file.text()))
   }
 
   async function handleStop() {
     const transcript = recording.finalTranscript + recording.interimTranscript
-    if (!transcript.trim()) {
-      recording.reset()
-      return
-    }
     recording.stopRecording()
+    // Niets verstaan: stopRecording zegt waarom.
+    if (!transcript.trim()) return
     await handleSummarize(transcript)
   }
 
@@ -229,6 +249,45 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
         </div>
       )}
 
+      {!isRecordingThis && !isRecordingOther && localStage === 'idle' && (
+        <div className="space-y-2">
+          <label htmlFor="transcript" className="block text-xs font-medium text-zinc-500 uppercase tracking-wider">
+            Of gebruik een bestaand transcript
+          </label>
+          <textarea
+            id="transcript"
+            value={pasted}
+            onChange={e => setPasted(e.target.value)}
+            rows={4}
+            placeholder="Plak hier het transcript, bv. uit Teams, Zoom of Google Meet…"
+            className="w-full px-3 py-2.5 bg-zinc-900 border border-zinc-800 rounded-lg text-sm text-sh-grey placeholder:text-zinc-600 focus:outline-none focus:border-zinc-700 transition-colors resize-y"
+          />
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              onClick={handleUseTranscript}
+              disabled={!pasted.trim()}
+              className="px-4 py-2 text-sm text-zinc-300 bg-zinc-900 border border-zinc-800 rounded-lg hover:border-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              Samenvatten
+            </button>
+            <label className="px-4 py-2 text-sm text-zinc-400 bg-zinc-900 border border-zinc-800 rounded-lg hover:border-zinc-700 cursor-pointer transition-colors">
+              Bestand kiezen (.txt, .vtt, .srt)
+              <input
+                type="file"
+                accept=".txt,.vtt,.srt,.md,text/plain,text/vtt"
+                className="hidden"
+                onChange={e => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (file) handleTranscriptFile(file)
+                }}
+              />
+            </label>
+          </div>
+          {pasteError && <p className="text-sm text-red-400">{pasteError}</p>}
+        </div>
+      )}
+
       {/* RECORDING */}
       {isRecordingThis && (
         <div className="space-y-4">
@@ -258,6 +317,13 @@ export default function MeetingRecorder({ clientId, clientName }: Props) {
               Stop opname
             </button>
           </div>
+
+          {recording.silence && (
+            <div className="flex items-start gap-2.5 px-4 py-3 bg-amber-500/10 border border-amber-500/20 rounded-lg">
+              <AlertCircle size={14} className="text-amber-400 flex-shrink-0 mt-0.5" />
+              <p className="text-sm text-amber-400">{recording.silence}</p>
+            </div>
+          )}
 
           {/* Live transcriptie preview */}
           {(recording.finalTranscript || recording.interimTranscript) && (

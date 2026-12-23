@@ -5,7 +5,7 @@ import SearchModal from '@/components/search/SearchModal'
 import { useRecording } from '@/contexts/RecordingContext'
 import { useTour } from '@/contexts/TourContext'
 import { useSidebar } from '@/contexts/SidebarContext'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 
 const MAX_DURATION = 90 * 60
 
@@ -18,6 +18,21 @@ function formatDuration(seconds: number) {
 function RecordingBar() {
   const recording = useRecording()
   const router    = useRouter()
+  const pathname  = usePathname()
+
+  // Gestopt maar nog niet bewaard: het transcript staat enkel in dit tabblad, dus
+  // blijf de weg ernaartoe tonen.
+  const recorderPath = `/clients/${recording.clientId}/meetings/new`
+  if (recording.stage === 'stopped' && recording.finalTranscript.trim() && pathname !== recorderPath) {
+    return (
+      <button
+        onClick={() => router.push(recorderPath)}
+        className="px-3 py-1.5 rounded-lg text-xs font-medium text-amber-400 bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/20 transition-colors truncate"
+      >
+        Vergadering nog niet opgeslagen · Bekijk
+      </button>
+    )
+  }
 
   if (recording.stage !== 'recording') return null
 
@@ -27,7 +42,8 @@ function RecordingBar() {
   function handleStop() {
     recording.stopRecording()
     if (recording.clientId) {
-      router.push(`/clients/${recording.clientId}/meetings`)
+      // Daar staat het transcript en start de samenvatting.
+      router.push(recorderPath)
     }
   }
 
