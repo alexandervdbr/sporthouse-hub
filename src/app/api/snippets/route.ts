@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import Anthropic from '@anthropic-ai/sdk'
+import { parseSnippets } from '@/lib/snippets'
 
 export const maxDuration = 300
 
@@ -56,9 +57,8 @@ ${transcript}`,
     })
 
     const raw = message.content[0].type === 'text' ? message.content[0].text : '[]'
-    // Strip potential markdown code fences
-    const cleaned = raw.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim()
-    const snippets = JSON.parse(cleaned)
+    const snippets = parseSnippets(raw)
+    if (snippets.length === 0) throw new Error('Geen bruikbare snippets in het antwoord')
     return NextResponse.json({ snippets })
   } catch (err) {
     console.error('Snippets Claude error:', err)

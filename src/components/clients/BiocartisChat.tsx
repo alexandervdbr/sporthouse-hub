@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Upload, Send, Trash2, Loader2, FileText, BookOpen, X } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
+import { MAX_PDF_LABEL, uploadPdf } from '@/lib/pdf-upload'
 
 interface Doc {
   id: string
@@ -34,10 +35,16 @@ export default function BiocartisChat({ clientId }: { clientId: string }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   async function loadDocs() {
-    const res = await fetch(`/api/biocartis/documents?clientId=${clientId}`)
-    const data = await res.json()
-    setDocs(Array.isArray(data) ? data : [])
-    setLoadingDocs(false)
+    try {
+      const res = await fetch(`/api/biocartis/documents?clientId=${clientId}`)
+      if (!res.ok) throw new Error()
+      const data = await res.json()
+      setDocs(Array.isArray(data) ? data : [])
+    } catch {
+      setUploadError('De documenten konden niet geladen worden.')
+    } finally {
+      setLoadingDocs(false)
+    }
   }
 
   useEffect(() => { loadDocs() }, [clientId])
@@ -46,15 +53,9 @@ export default function BiocartisChat({ clientId }: { clientId: string }) {
   async function handleUpload(file: File) {
     setUploading(true)
     setUploadError(null)
-    const form = new FormData()
-    form.append('file', file)
-    form.append('clientId', clientId)
-
-    const res = await fetch('/api/biocartis/upload', { method: 'POST', body: form })
-    const data = await res.json()
-
-    if (!res.ok) {
-      setUploadError(data.error)
+    const error = await uploadPdf('/api/biocartis/upload', file, clientId)
+    if (error) {
+      setUploadError(error)
     } else {
       await loadDocs()
     }
@@ -63,8 +64,10 @@ export default function BiocartisChat({ clientId }: { clientId: string }) {
 
   async function handleDelete(id: string) {
     setDeletingId(id)
-    await fetch(`/api/biocartis/documents?id=${id}`, { method: 'DELETE' })
-    await loadDocs()
+    setUploadError(null)
+    const res = await fetch(`/api/biocartis/documents?id=${id}`, { method: 'DELETE' }).catch(() => null)
+    if (res?.ok) await loadDocs()
+    else setUploadError('Verwijderen mislukt. Het document staat er nog.')
     setDeletingId(null)
   }
 
@@ -239,7 +242,7 @@ export default function BiocartisChat({ clientId }: { clientId: string }) {
             }
             <div className="text-center">
               <p className="text-sm text-zinc-400">{uploading ? 'PDF verwerken…' : 'Klik om PDF te uploaden'}</p>
-              <p className="text-xs text-zinc-600 mt-1">Maximaal 20MB · Tekst-gebaseerde PDF</p>
+              <p className="text-xs text-zinc-600 mt-1">Maximaal {MAX_PDF_LABEL} · Tekst-gebaseerde PDF</p>
             </div>
             <input
               ref={fileInputRef}
@@ -247,7 +250,11 @@ export default function BiocartisChat({ clientId }: { clientId: string }) {
               accept=".pdf,application/pdf"
               className="hidden"
               disabled={uploading}
-              onChange={e => e.target.files?.[0] && handleUpload(e.target.files[0])}
+              onChange={e => {
+                const file = e.target.files?.[0]
+                e.target.value = '' // zelfde bestand nog eens kiezen moet kunnen
+                if (file) handleUpload(file)
+              }}
             />
           </label>
 

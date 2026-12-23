@@ -356,7 +356,7 @@ export default function LiveShiftEditor({ clientId, initialPosts }: Props) {
       const homeClub = PRO_LEAGUE_CLUBS.find(c => c.logo === formData['homeLogo'])
       const awayClub = PRO_LEAGUE_CLUBS.find(c => c.logo === formData['awayLogo'])
 
-      const { data } = await supabase.from('posts').insert({
+      const { data, error: saveError } = await supabase.from('posts').insert({
         client_id: clientId,
         template: selected.id,
         home_team: homeClub?.name ?? null,
@@ -367,7 +367,11 @@ export default function LiveShiftEditor({ clientId, initialPosts }: Props) {
         created_by: user?.email,
       }).select().single()
 
-      if (data) setPosts(prev => [data as Post, ...prev])
+      if (saveError || !data) {
+        alert('Opslaan in de geschiedenis mislukt. Probeer opnieuw.')
+        return
+      }
+      setPosts(prev => [data as Post, ...prev])
       setSaved(true)
       setTimeout(() => setSaved(false), 2500)
     } finally {

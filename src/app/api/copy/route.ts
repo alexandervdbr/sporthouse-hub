@@ -93,7 +93,7 @@ REGELS:
 
   const stream = anthropic.messages.stream({
     model: 'claude-sonnet-4-6',
-    max_tokens: 2048,
+    max_tokens: 4096, // tien opties met titel en caption passen niet in 2048
     system: systemPrompt,
     messages: anthropicMessages,
   })

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { MAX_PDF_BYTES, PDF_TOO_BIG } from '@/lib/pdf-upload'
 import { hasClientAccess } from '@/lib/auth-permissions'
 
 export async function POST(request: NextRequest) {
@@ -22,8 +23,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Alleen PDF-bestanden zijn toegestaan.' }, { status: 400 })
   }
 
-  if (file.size > 20 * 1024 * 1024) {
-    return NextResponse.json({ error: 'Bestand is te groot (max 20MB).' }, { status: 400 })
+  if (file.size > MAX_PDF_BYTES) {
+    return NextResponse.json({ error: PDF_TOO_BIG }, { status: 400 })
   }
 
   try {
@@ -45,9 +46,6 @@ export async function POST(request: NextRequest) {
       }, { status: 400 })
     }
 
-    // Remove existing docs for this client (only keep latest embargo doc)
-    await supabase.from('liveshift_embargo_docs').delete().eq('client_id', clientId)
-
     const { data, error } = await supabase
       .from('liveshift_embargo_docs')
       .insert({
@@ -61,6 +59,14 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (error) throw error
+
+    // Pas nu het vorige document weg: mislukt het bewaren, dan blijft dat staan.
+    const { error: cleanupError } = await supabase
+      .from('liveshift_embargo_docs')
+      .delete()
+      .eq('client_id', clientId)
+      .neq('id', data.id)
+    if (cleanupError) console.error('Oud embargo-document verwijderen mislukt:', cleanupError)
 
     return NextResponse.json({ document: data })
   } catch (err) {
