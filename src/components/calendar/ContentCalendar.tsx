@@ -44,12 +44,14 @@ const PLATFORMS = [
   { id: 'twitter',   label: 'X',  color: '#1D9BF0' },
   { id: 'tiktok',    label: 'TT', color: '#69C9D0' },
   { id: 'youtube',   label: 'YT', color: '#FF4444' },
+  { id: 'linkedin',  label: 'LI', color: '#378FE9' },
 ]
 
 const STATUSES = [
   { id: 'to_shoot',     label: 'To shoot',     color: '#f59e0b' },
   { id: 'in_productie', label: 'In productie', color: '#3b82f6' },
   { id: 'afgewerkt',    label: 'Afgewerkt',    color: '#22c55e' },
+  { id: 'gepost',       label: 'Gepost',       color: '#a855f7' },
 ]
 
 const FORMATS = ['Fotoslider', 'Reel', 'Visual']

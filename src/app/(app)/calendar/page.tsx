@@ -12,12 +12,14 @@ const PLATFORMS: Record<string, { label: string; color: string }> = {
   twitter:   { label: 'X',  color: '#1D9BF0' },
   tiktok:    { label: 'TT', color: '#69C9D0' },
   youtube:   { label: 'YT', color: '#FF4444' },
+  linkedin:  { label: 'LI', color: '#378FE9' },
 }
 
 const STATUSES: Record<string, { label: string; color: string }> = {
   to_shoot:     { label: 'To shoot',     color: '#f59e0b' },
   in_productie: { label: 'In productie', color: '#3b82f6' },
   afgewerkt:    { label: 'Afgewerkt',    color: '#22c55e' },
+  gepost:       { label: 'Gepost',       color: '#a855f7' },
 }
 
 function formatDutchDate(dateStr: string): string {
