@@ -21,7 +21,7 @@
 // Geen server-only imports: het dashboard en de schakelaars lezen dit ook.
 import type { Client } from '@/types/database'
 import { FolderOpen, Mic, PenLine, BrainCircuit, Gift, Scissors, CalendarDays, CalendarRange, GraduationCap, BarChart2, Landmark, ClipboardList, LayoutList, Search, FileText, Sparkles, BookOpen } from 'lucide-react'
-import { PROJECTKALENDER_ENABLED } from '@/lib/features'
+import { PROJECTKALENDER_ENABLED, VERGADERINGEN_ENABLED } from '@/lib/features'
 
 export interface ToolPermissions {
   isAdmin: boolean
@@ -70,6 +70,7 @@ export const TOOL_CATALOG: ToolDefinition[] = [
     color: '#3A913F',
     href: at('meetings'),
     defaultOn: 'all',
+    disabled: !VERGADERINGEN_ENABLED,
   },
   {
     id: 'expert',

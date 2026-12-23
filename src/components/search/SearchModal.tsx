@@ -178,7 +178,7 @@ export default function SearchModal() {
             value={query}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
-            placeholder="Zoek klanten, bestanden, vergaderingen…"
+            placeholder="Zoek klanten, bestanden, documenten…"
             className="flex-1 bg-transparent text-sh-grey text-sm outline-none placeholder:text-zinc-600"
           />
           {loading && (

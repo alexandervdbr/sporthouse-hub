@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { hasOpenSection } from '@/lib/auth-permissions'
-import { PROJECTEN_ENABLED } from '@/lib/features'
+import { PROJECTEN_ENABLED, VERGADERINGEN_ENABLED } from '@/lib/features'
 
 // Two separate .ilike() queries merged in JS, instead of building a single
 // .or(`col1.ilike.${like},col2.ilike.${like}`) string — PostgREST's filter
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
   const [clients, files, meetings, documents, projects] = await Promise.all([
     searchColumns(supabase, 'clients', 'id, name, description, color, category', ['name', 'description'], like, 5),
     searchColumns(supabase, 'files', 'id, filename, description, client_id', ['filename', 'description'], like, 5),
-    hasOpenSection(user, 'vergaderingen')
+    VERGADERINGEN_ENABLED && hasOpenSection(user, 'vergaderingen')
       ? supabase.from('meetings').select('id, title, client_id, created_at').ilike('title', like).limit(5)
       : Promise.resolve({ data: [] }),
     supabase.from('expert_documents').select('id, title, client_id').ilike('title', like).limit(5),
