@@ -31,7 +31,7 @@ export default async function ContentPlannerPage({ params }: Props) {
         </p>
       </div>
       <div className="flex-1 min-h-0 overflow-hidden">
-        <ContentPlanner clientId={id} clientName={client.name} isAdmin={isAdmin} />
+        <ContentPlanner key={id} clientId={id} clientName={client.name} isAdmin={isAdmin} />
       </div>
     </div>
   )

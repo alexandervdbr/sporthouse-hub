@@ -23,6 +23,7 @@ function buildDescription(date: string, notes?: string) {
 }
 
 interface PushRow {
+  id?: string
   date: string
   title: string
   designer: string
@@ -77,7 +78,15 @@ export async function POST(req: Request) {
 
     const results = []
 
-    for (const row of rows) {
+    for (const sent of rows) {
+      // De gedeelde planning weet beter dan het scherm van de verzender wat er al
+      // in Asana staat: een collega kan net hetzelfde verstuurd hebben. Zonder
+      // migratie 0112 of bewaarde rij geldt wat het scherm meestuurt.
+      const { data: stored } = sent.id
+        ? await admin.from('content_planner_rows').select('pushed_pm, pushed_designer')
+          .eq('id', sent.id).eq('client_id', clientId).maybeSingle()
+        : { data: null }
+      const row: PushRow = stored ? { ...sent, pushed: { pm: stored.pushed_pm, designer: stored.pushed_designer } } : sent
       const designer = members?.find(m => m.roles.includes('designer') && m.contact_name === row.designer)
       const pmGid = toGid(pm.contact_email)
       const designerGid = designer ? toGid(designer.contact_email) : undefined
@@ -116,6 +125,15 @@ export async function POST(req: Request) {
           notes: description,
           projects: allProjectGids,
         })
+      }
+
+      if (stored && (pmResult.ok || designerResult.ok)) {
+        // Titel en datum erbij: wie de post intussen aanpaste, maakte er een
+        // andere van, en die staat nog niet in Asana.
+        const { error } = await admin.from('content_planner_rows')
+          .update({ pushed_pm: pmResult.ok, pushed_designer: designerResult.ok })
+          .eq('id', sent.id!).eq('client_id', clientId).eq('title', row.title).eq('post_date', row.date)
+        if (error) console.error('Verstuurde post niet gemarkeerd:', error)
       }
 
       results.push({ rowTitle: row.title, pm: pmResult, designer: designerResult })

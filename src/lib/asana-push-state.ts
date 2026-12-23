@@ -2,7 +2,8 @@
 // Builder). Lukt een push maar half, dan stuurt een tweede poging alleen wat
 // nog ontbreekt. Zonder dit kreeg elke rij opnieuw een taak, ook de gelukte.
 //
-// De rijen staan in localStorage van de browser, dus dit reist daarin mee.
+// De Content Planner bewaart dit in content_planner_rows, de Briefing Builder in
+// localStorage van de browser.
 
 export interface PlannerPushed { pm?: boolean; designer?: boolean }
 
