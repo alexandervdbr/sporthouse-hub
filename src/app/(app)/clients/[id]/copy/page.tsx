@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireClientTool } from '@/lib/client-tools-server'
 import { notFound } from 'next/navigation'
 import CopyGenerator from '@/components/copy/CopyGenerator'
-import { isAdminUser } from '@/lib/auth-permissions'
+import { hasSection } from '@/lib/auth-permissions'
 
 interface Props {
   params: Promise<{ id: string }>
@@ -20,21 +20,16 @@ export default async function CopyPage({ params }: Props) {
   if (!client) notFound()
   await requireClientTool(supabase, client, 'copy')
 
-  const sections: string[] = user?.app_metadata?.permissions?.sections ?? []
-  const isAdmin = isAdminUser(user)
-  const canManageExamples = isAdmin || sections.includes('stijlvoorbeelden')
-
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="p-4 sm:p-8 max-w-4xl mx-auto">
-        <div className="mb-8">
-          <h2 className="text-base font-semibold text-sh-grey mb-1">Copy Generator</h2>
-          <p className="text-sm text-zinc-500">
-            Genereer social media copy voor {client.name} op basis van jouw brief.
-          </p>
-        </div>
-
-        <CopyGenerator clientId={id} clientName={client.name} canManageExamples={canManageExamples} />
+    <div className="h-full flex flex-col overflow-hidden">
+      <div className="flex-shrink-0 px-4 sm:px-8 pt-4 sm:pt-8 pb-6 border-b border-zinc-900">
+        <h2 className="text-base font-semibold text-sh-grey mb-1">Copy Generator</h2>
+        <p className="text-sm text-zinc-500">
+          Genereer social media copy voor {client.name} op basis van jouw brief.
+        </p>
+      </div>
+      <div className="flex-1 min-h-0">
+        <CopyGenerator clientId={id} clientName={client.name} canTeach={hasSection(user, 'stijlvoorbeelden')} />
       </div>
     </div>
   )

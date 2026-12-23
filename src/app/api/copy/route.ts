@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
 import { clientToolOff } from '@/lib/client-tools-server'
 import { loadKennisbank } from '@/lib/kennisbank-server'
-import { buildCopyPrompt } from '@/lib/copy-prompt'
+import { buildCopyPrompt, FEEDBACK_MAX_COUNT } from '@/lib/copy-prompt'
 import Anthropic from '@anthropic-ai/sdk'
 
 export const maxDuration = 300
@@ -17,12 +17,20 @@ export async function POST(request: NextRequest) {
     return new Response('ANTHROPIC_API_KEY is niet ingesteld.', { status: 500 })
   }
 
-  const { clientId, clientName, messages, brief, platform, copyTypeName } = await request.json()
+  const { clientId, clientName, messages, brief, copyTypeName } = await request.json()
   if (!clientId || !hasClientAccess(user, clientId)) {
     return new Response('Geen toegang tot deze klant.', { status: 403 })
   }
   const off = await clientToolOff(clientId, 'copy')
   if (off) return off
+
+  // Het hele gesprek, met de brief als eerste bericht. Een tabblad van voor deze
+  // versie stuurt de brief nog apart.
+  const history: Anthropic.Beta.BetaMessageParam[] = (Array.isArray(messages) && messages.length > 0 ? messages : [{ role: 'user', content: brief }])
+    .filter((m: { role?: unknown; content?: unknown }) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim() !== '')
+    .map((m: { role: 'user' | 'assistant'; content: string }) => ({ role: m.role, content: m.content }))
+  if (history[0]?.role !== 'user') return new Response('Geef een brief.', { status: 400 })
+  const asked = history.filter(m => m.role === 'user').map(m => m.content).join('\n')
 
   // Fetch copy examples — scoped to the selected type (or general if no type selected)
   let examplesQuery = supabase
@@ -38,7 +46,14 @@ export async function POST(request: NextRequest) {
     examplesQuery = examplesQuery.is('copy_type_name', null)
   }
 
-  const { data: examples } = await examplesQuery
+  const [{ data: examples }, { data: feedback, error: feedbackError }] = await Promise.all([
+    examplesQuery,
+    supabase.from('copy_feedback').select('feedback, example')
+      .eq('client_id', clientId)
+      .order('created_at', { ascending: false })
+      .limit(FEEDBACK_MAX_COUNT),
+  ])
+  if (feedbackError) console.error('Vaste feedback lezen mislukt:', feedbackError)
 
   // Lukt het lezen niet, dan liever copy zonder kennisbank dan geen copy.
   const kennisbank = await loadKennisbank(clientId).catch(err => {
@@ -46,45 +61,44 @@ export async function POST(request: NextRequest) {
     return null
   })
 
-  const systemPrompt = buildCopyPrompt({ clientName, copyTypeName, brief, examples: examples ?? [], kennisbank })
+  const systemPrompt = buildCopyPrompt({ clientName, copyTypeName, brief: asked, examples: examples ?? [], kennisbank, feedback: feedback ?? [] })
 
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 
-  // Build the message history
-  // messages comes from the client: [{role, content}, ...]
-  // If it's the first message, we construct it from brief + platform
-  const anthropicMessages: Anthropic.MessageParam[] = messages.length > 0
-    ? messages
-    : [{
-        role: 'user' as const,
-        content: `${copyTypeName ? `Type: ${copyTypeName}\n` : ''}${platform ? `Platform: ${platform}\n` : ''}Brief: ${brief}\n\nGenereer 10 copy-opties.`,
-      }]
+  history[0].content = `${copyTypeName ? `Type: ${copyTypeName}\n` : ''}Brief: ${history[0].content}\n\nGenereer 10 copy-opties.`
 
-  const stream = anthropic.messages.stream({
-    model: 'claude-sonnet-4-6',
-    max_tokens: 4096, // tien opties met titel en caption passen niet in 2048
+  const stream = anthropic.beta.messages.stream({
+    model: 'claude-opus-5-6',
+    max_tokens: 16000, // het nadenken telt mee
+    output_config: { effort: 'medium' },
+    // Weigert het model onterecht, dan neemt een ander model het over.
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
     system: systemPrompt,
-    messages: anthropicMessages,
+    messages: history,
   })
 
-  // Return a streaming response
   const encoder = new TextEncoder()
   const readable = new ReadableStream({
     async start(controller) {
       try {
+        let empty = true
+        let stopReason: string | null = null
         for await (const chunk of stream) {
-          if (
-            chunk.type === 'content_block_delta' &&
-            chunk.delta.type === 'text_delta'
-          ) {
+          if (chunk.type === 'content_block_delta' && chunk.delta.type === 'text_delta') {
+            empty = false
             controller.enqueue(encoder.encode(chunk.delta.text))
+          } else if (chunk.type === 'message_delta') {
+            stopReason = chunk.delta.stop_reason
           }
         }
-      } catch (err) {
-        console.error('Copy generator stream error:', err)
-        controller.enqueue(encoder.encode('\n\n⚠️ Er ging iets mis. Probeer opnieuw.'))
-      } finally {
+        if (empty || stopReason === 'refusal') throw new Error(`Geen bruikbaar antwoord (${stopReason})`)
         controller.close()
+      } catch (err) {
+        // De verbinding afbreken in plaats van een foutzin meesturen: het scherm
+        // bewaart anders die zin als copy.
+        console.error('Copy generator stream error:', err)
+        controller.error(err)
       }
     },
   })
