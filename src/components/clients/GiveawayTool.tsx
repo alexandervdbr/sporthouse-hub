@@ -79,7 +79,10 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
 
   // Winner
   const [picking, setPicking] = useState(false)
-  const [winner, setWinner] = useState<Comment | null>(null)
+  // Iedereen die in deze giveaway al getrokken is; de laatste is de winnaar.
+  const [drawn, setDrawn] = useState<Comment[]>([])
+  const winner = drawn.at(-1) ?? null
+  const everyone = !correctAnswer.trim()
 
   // History
   const [history, setHistory] = useState<Giveaway[]>([])
@@ -92,12 +95,16 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
 
   async function loadHistory() {
     const res = await fetch(`/api/giveaways?clientId=${clientId}`)
+    if (!res.ok) throw new Error()
     const data = await res.json()
     setHistory(Array.isArray(data) ? data : [])
-    setLoadingHistory(false)
   }
 
-  useEffect(() => { loadHistory() }, [clientId])
+  useEffect(() => {
+    loadHistory()
+      .catch(() => setHistoryError('Geschiedenis laden mislukt.'))
+      .finally(() => setLoadingHistory(false))
+  }, [clientId])
 
   function handleFile(f: File) {
     setFile(f)
@@ -132,12 +139,13 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
 
   function handleFilter() {
     setEligible(eligibleComments(comments, correctAnswer))
+    setDrawn([])
     setStep('filter')
   }
 
   function handlePickWinner() {
     // Een nieuwe trekking is een nieuwe uitslag, die ook opgeslagen moet kunnen
-    // worden. `winner` blijft staan: die doet niet mee aan de volgende ronde.
+    // worden. Wie al getrokken is, doet niet mee aan de volgende ronde.
     setSaved(false)
     setSaveError(null)
     setPicking(true)
@@ -145,7 +153,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
   }
 
   function handleWinnerDone(w: Comment) {
-    setWinner(w)
+    setDrawn(prev => [...prev, w])
     setPicking(false)
     setStep('done')
   }
@@ -162,7 +170,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
           clientId,
           title: title || `Giveaway ${new Date().toLocaleDateString('nl-BE')}`,
           question,
-          correctAnswer,
+          correctAnswer: correctAnswer.trim(),
           winnerUsername: winner.username,
           totalComments: comments.length,
           eligibleCount: eligible.length,
@@ -185,7 +193,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
     setFile(null)
     setComments([])
     setEligible([])
-    setWinner(null)
+    setDrawn([])
     setSaved(false)
     setSaveError(null)
     setPicking(false)
@@ -194,6 +202,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
   }
 
   async function handleDelete(id: string) {
+    if (!confirm('Deze giveaway uit de geschiedenis verwijderen?')) return
     setDeletingId(id)
     setHistoryError(null)
     try {
@@ -260,7 +269,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
 
               <div>
                 <label className="block text-xs text-zinc-500 mb-1.5">
-                  Correct antwoord <span className="text-zinc-700">— meerdere variaties? Scheid met komma. Alleen hele woorden tellen</span>
+                  Correct antwoord <span className="text-zinc-700">— meerdere variaties? Scheid met komma. Alleen hele woorden tellen. Leeg = iedereen doet mee</span>
                 </label>
                 <input
                   value={correctAnswer}
@@ -294,11 +303,11 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
 
               <button
                 onClick={handleFilter}
-                disabled={!correctAnswer.trim() || comments.length === 0}
+                disabled={comments.length === 0}
                 className="w-full py-2.5 text-sm font-medium text-white rounded-lg transition-colors disabled:opacity-40"
                 style={{ backgroundColor: '#3A913F' }}
               >
-                Filteren op correct antwoord
+                {everyone ? 'Verder met alle deelnemers' : 'Filteren op correct antwoord'}
               </button>
             </div>
           )}
@@ -310,8 +319,8 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {[
                   { label: 'Totaal reacties', value: comments.length, icon: FileText },
-                  { label: 'Correct antwoord', value: eligible.length, icon: Check },
-                  { label: 'Antwoord gezocht', value: correctAnswer, icon: Users },
+                  { label: everyone ? 'Deelnemers' : 'Correct antwoord', value: eligible.length, icon: Check },
+                  { label: 'Antwoord gezocht', value: everyone ? 'Geen, iedereen doet mee' : correctAnswer, icon: Users },
                 ].map(({ label, value }) => (
                   <div key={label} className="bg-zinc-800/60 border border-zinc-700/50 rounded-xl p-4">
                     <p className="text-xs text-zinc-500 mb-1">{label}</p>
@@ -364,7 +373,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
 
           {/* STEP 3: ANIMATION */}
           {step === 'winner' && picking && (
-            <WinnerAnimation candidates={drawCandidates(eligible, winner)} onDone={handleWinnerDone} />
+            <WinnerAnimation candidates={drawCandidates(eligible, drawn)} onDone={handleWinnerDone} />
           )}
 
           {/* STEP 4: DONE */}
@@ -431,7 +440,7 @@ export default function GiveawayTool({ clientId }: { clientId: string }) {
                   <p className="text-sm font-medium text-sh-grey truncate">{g.title}</p>
                   <p className="text-xs text-zinc-600 mt-0.5">
                     Winnaar: <span className="text-zinc-400">@{g.winner_username ?? '—'}</span>
-                    {' · '}{g.eligible_count} correct van {g.total_comments}
+                    {' · '}{g.correct_answer ? `${g.eligible_count} correct van ${g.total_comments}` : `${g.eligible_count} deelnemers`}
                     {' · '}{new Date(g.created_at).toLocaleDateString('nl-BE')}
                   </p>
                 </div>

@@ -122,6 +122,17 @@ export async function POST(req: Request) {
 
       // Log succesvolle pushes voor de stats tab
       if (pmResult.ok && designerResult.ok) {
+        // Stond de post al in Asana en kreeg hij alleen een andere designer, dan
+        // is het dezelfde post: aanpassen, niet nog eens tellen.
+        if (row.pushed?.pm) {
+          const { data: logged } = await admin.from('content_planner_push_log').select('id')
+            .eq('client_id', clientId).eq('post_date', row.date).eq('post_title', row.title)
+            .order('pushed_at', { ascending: false }).limit(1).maybeSingle()
+          if (logged) {
+            await admin.from('content_planner_push_log').update({ designer: row.designer ?? '' }).eq('id', logged.id)
+            continue
+          }
+        }
         await admin.from('content_planner_push_log').insert({
           client_id: clientId,
           post_date: row.date,

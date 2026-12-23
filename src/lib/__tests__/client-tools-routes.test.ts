@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { BRIEFING_BUILDER_ENABLED } from '@/lib/features'
-import { mergePlannerPushed, plannerDone, plannerPushedAfterEdit, briefingPushedAfterEdit } from '@/lib/asana-push-state'
+import { mergePlannerPushed, plannerDone, plannerUnsent, plannerPushedAfterEdit, briefingPushedAfterEdit } from '@/lib/asana-push-state'
 
 // De API van de klanttools, met een nagemaakte Supabase, Drive en Asana:
 //   - gegevens van een klant alleen voor wie die klant mag zien
@@ -147,6 +147,16 @@ describe('pushen naar Asana', () => {
     expect(tasks).toEqual(['POSTEN: Post', 'UNIBET: Post'])
     expect(plannerDone(mergePlannerPushed(pushed, tweede.results[0]))).toBe(true)
     expect(state.writes.filter(w => w.table === 'content_planner_push_log')).toHaveLength(1)
+  })
+  it('een andere designer na de push telt de post niet nog eens', async () => {
+    state.tables.content_planner_push_log = [{ id: 'log' }]
+    await push([{ ...row, pushed: { pm: true, designer: false } }])
+    expect(state.writes.filter(w => w.table === 'content_planner_push_log').map(w => w.op)).toEqual(['update'])
+  })
+  it('wissen na een push laat staan wat niet volledig verstuurd is', () => {
+    const r = (title: string, pushed?: { pm?: boolean; designer?: boolean }) => ({ title, date: '', notes: '', pushed })
+    const rows = [r('klaar', { pm: true, designer: true }), r('half', { pm: true, designer: false }), r('nieuw'), r('')]
+    expect(plannerUnsent(rows).map(x => x.title)).toEqual(['half', 'nieuw'])
   })
   it('een aangepaste rij kan opnieuw', () => {
     const done = { pm: true, designer: true }
