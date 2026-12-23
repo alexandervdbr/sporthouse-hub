@@ -11,9 +11,7 @@
 //
 // JURIDISCH NAKIJKEN — door SporthouseGroup gekozen, niet door een jurist
 // getoetst: legalBasis, transferSafeguards, contentRetention, governingLaw, en
-// de verklaring over de Limited Use-vereisten van Google op /privacy, en de
-// passages over freelancers daar (23 december 2026: geen portaal of account meer,
-// wel een intern overzicht met hun gegevens).
+// de verklaring over de Limited Use-vereisten van Google op /privacy.
 
 export const LEGAL = {
   appName: 'Sporthouse Hub',
@@ -37,7 +35,7 @@ export const LEGAL = {
 
   // JURIDISCH NAKIJKEN. Gekozen: enkel gerechtvaardigd belang.
   legalBasis:
-    "We process this data on the basis of SporthouseGroup's legitimate interest in organising its work and collaborating with its staff and freelancers (Article 6(1)(f) GDPR)." as string | null,
+    "We process this data on the basis of SporthouseGroup's legitimate interest in organising its work and collaborating with its staff (Article 6(1)(f) GDPR)." as string | null,
 
   // JURIDISCH NAKIJKEN. Bewust neutraal: er is (nog) niet bevestigd welke
   // verwerkersovereenkomsten en doorgiftemechanismen er per dienst gelden.

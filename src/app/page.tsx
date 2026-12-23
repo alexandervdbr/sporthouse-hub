@@ -2,7 +2,7 @@ import { VERGADERINGEN_ENABLED } from '@/lib/features'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import {
-  Building2, FolderOpen, CalendarDays, Package, Users, Mic, ShieldCheck, ArrowRight,
+  Building2, FolderOpen, CalendarDays, Package, Mic, ShieldCheck, ArrowRight,
 } from 'lucide-react'
 import { PublicShell, LogoMark } from '@/components/public/PublicShell'
 import { LEGAL } from '@/lib/legal'
@@ -29,7 +29,6 @@ const FEATURES = [
   { icon: FolderOpen,   title: 'Files',               text: 'Project files stored in the company Google Drive, shared with a link when needed.' },
   { icon: CalendarDays, title: 'Planning',            text: 'Shoots, events and staffing planned together, with personal schedules for the team.' },
   { icon: Package,      title: 'Equipment',           text: 'Book equipment, with pick-up and return times and calendar invites.' },
-  { icon: Users,        title: 'Freelancers',         text: 'An overview of the freelancers we work with: contact details, disciplines and past projects.' },
   ...(VERGADERINGEN_ENABLED
     ? [{ icon: Mic, title: 'Meeting notes', text: 'Record meetings and turn the transcript into a structured summary.' }]
     : []),
