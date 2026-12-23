@@ -3,7 +3,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { X, Loader2, Check, ChevronLeft, ChevronRight, BookOpen, Plus, Trash2 } from 'lucide-react'
-import { KENNISBANK_BLOCKS, QUESTION_COUNT, newCustomKey, type KennisbankSection } from '@/lib/kennisbank-questions'
+import { ALL_QUESTIONS, KENNISBANK_BLOCKS, QUESTION_COUNT, newCustomKey, type KennisbankSection } from '@/lib/kennisbank-questions'
+
+interface Conflict { question_key: string; answer: string; title: string | null; updated_at: string; updated_by: string | null }
 
 interface Props {
   clientId: string
@@ -21,12 +23,20 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<Date | null>(null)
   const [error, setError] = useState('')
+  const [loadFailed, setLoadFailed] = useState(false)
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
 
   // Wat er nog niet is weggeschreven. Bijhouden in een ref zodat de timer altijd
   // de laatste stand meeneemt zonder telkens opnieuw gezet te worden.
   const pending = useRef<Record<string, string>>({})
+  // Alleen gewijzigde secties gaan mee; ze allemaal sturen overschreef wat een
+  // collega intussen in een andere sectie schreef.
+  const pendingSections = useRef<Set<string>>(new Set())
+  // Wanneer de versie die we zagen bewaard is, per sleutel. Zo merkt de server
+  // dat iemand anders hetzelfde antwoord aanpaste.
+  const seenAt = useRef<Record<string, string>>({})
+  const retry = useRef<() => void>(() => {})
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // De opslag die nu loopt. Sluiten moet daarop wachten: de wachtrij is dan al
   // leeg, maar of de tekst bewaard is, weten we nog niet.
@@ -36,13 +46,14 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
 
   useEffect(() => {
     fetch(`/api/kennisbank?clientId=${clientId}`)
-      .then(r => r.json())
+      .then(r => { if (!r.ok) throw new Error(); return r.json() })
       .then(data => {
+        for (const [key, m] of Object.entries((data.meta ?? {}) as Record<string, { updated_at: string }>)) seenAt.current[key] = m.updated_at
         setAnswers(data.answers ?? {})
         setSections(data.sections ?? [])
         setCanEdit(!!data.canEdit)
       })
-      .catch(() => setError('Kon de kennisbank niet laden.'))
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false))
   }, [clientId])
 
@@ -50,8 +61,11 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
   const flush = useCallback(async (): Promise<boolean> => {
     while (inFlight.current) await inFlight.current
     const batch = pending.current
-    if (Object.keys(batch).length === 0) return true
+    const changed = pendingSections.current
+    if (Object.keys(batch).length === 0 && changed.size === 0) return true
     pending.current = {}
+    pendingSections.current = new Set()
+    const sent = sectionsRef.current.filter(s => changed.has(s.key))
     setSaving(true)
     let ok = true
     let release = () => {}
@@ -60,9 +74,39 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
       const res = await fetch('/api/kennisbank', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId, answers: batch, sections: sectionsRef.current }),
+        body: JSON.stringify({ clientId, answers: batch, sections: sent, base: seenAt.current }),
       })
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Opslaan mislukt')
+      const { updated_at, conflicts = [] }: { updated_at?: string; conflicts?: Conflict[] } = await res.json()
+      const refused = new Set(conflicts.map(c => c.question_key))
+      if (updated_at) {
+        for (const key of [...Object.keys(batch), ...sent.filter(s => s.title.trim()).map(s => s.key)]) {
+          if (!refused.has(key)) seenAt.current[key] = updated_at
+        }
+      }
+      for (const c of conflicts) {
+        seenAt.current[c.question_key] = c.updated_at
+        const name = c.title ?? ALL_QUESTIONS.find(q => q.key === c.question_key)?.question ?? 'Dit antwoord'
+        const theirs = c.answer.length > 400 ? `${c.answer.slice(0, 400)}…` : c.answer || '(leeg)'
+        const keepMine = confirm(
+          `${c.updated_by ?? 'Een collega'} heeft dit intussen aangepast:\n\n${name}\n\n${theirs}\n\nOK = jouw versie bewaren. Annuleren = hun versie houden.`)
+        const isSection = sent.some(s => s.key === c.question_key)
+        if (keepMine) {
+          // Wat er intussen bij getypt is, gaat voor op wat we net stuurden.
+          if (isSection) pendingSections.current.add(c.question_key)
+          else pending.current = { [c.question_key]: batch[c.question_key], ...pending.current }
+        } else if (isSection) {
+          pendingSections.current.delete(c.question_key)
+          setSections(prev => prev.map(s => s.key === c.question_key ? { ...s, title: c.title ?? '', answer: c.answer } : s))
+        } else {
+          delete pending.current[c.question_key]
+          setAnswers(prev => ({ ...prev, [c.question_key]: c.answer }))
+        }
+      }
+      if (Object.keys(pending.current).length || pendingSections.current.size) {
+        if (timer.current) clearTimeout(timer.current)
+        timer.current = setTimeout(() => retry.current(), 100)
+      }
       setSavedAt(new Date())
       setError('')
     } catch (e) {
@@ -71,12 +115,14 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
       // Terug in de wachtrij, zodat een mislukte poging niet stilzwijgend
       // verdwijnt en de volgende wijziging hem meeneemt.
       pending.current = { ...batch, ...pending.current }
+      changed.forEach(key => pendingSections.current.add(key))
     }
     setSaving(false)
     inFlight.current = null
     release()
     return ok
   }, [clientId])
+  useEffect(() => { retry.current = flush }, [flush])
 
   function update(key: string, value: string) {
     setAnswers(prev => ({ ...prev, [key]: value }))
@@ -87,9 +133,7 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
 
   function updateSection(key: string, patch: Partial<KennisbankSection>) {
     setSections(prev => prev.map(s => s.key === key ? { ...s, ...patch } : s))
-    // Een sectie heeft geen eigen sleutel in de wachtrij; markeer dat er iets
-    // te bewaren is zodat de timer afgaat.
-    pending.current.__sections = '1'
+    pendingSections.current.add(key)
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(flush, 900)
   }
@@ -106,6 +150,7 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
   async function removeSection(key: string) {
     const s = sections.find(x => x.key === key)
     if (s && (s.title.trim() || s.answer.trim()) && !confirm('Deze sectie verwijderen?')) return
+    pendingSections.current.delete(key)
     setSections(prev => prev.filter(x => x.key !== key))
     const res = await fetch(`/api/kennisbank?clientId=${clientId}&key=${encodeURIComponent(key)}`, { method: 'DELETE' }).catch(() => null)
     if (!res?.ok) {
@@ -117,8 +162,11 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
   // Niets verliezen bij sluiten of wisselen van blok.
   async function close() {
     if (timer.current) clearTimeout(timer.current)
-    if (!(await flush()) && !confirm('Je laatste wijzigingen konden niet bewaard worden. Toch sluiten? Dan zijn ze weg.')) return
-    onSaved(Object.values(answers).filter(a => a.trim()).length)
+    // Tweede keer: na een conflict staat de gekozen versie nog klaar.
+    const ok = (await flush()) && (await flush())
+    if (timer.current) clearTimeout(timer.current)
+    if (!ok && !confirm('Je laatste wijzigingen konden niet bewaard worden. Toch sluiten? Dan zijn ze weg.')) return
+    if (!loadFailed) onSaved(Object.values(answers).filter(a => a.trim()).length)
     onClose()
   }
 
@@ -197,6 +245,10 @@ export default function KennisbankWizard({ clientId, clientName, onClose, onSave
             <div className="flex items-center justify-center py-16 gap-2 text-zinc-600">
               <Loader2 size={16} className="animate-spin" /><span className="text-sm">Laden…</span>
             </div>
+          ) : loadFailed ? (
+            <p className="py-16 text-center text-sm text-red-400">
+              De kennisbank kon niet geladen worden. Er is niets verdwenen; sluit dit venster en probeer opnieuw.
+            </p>
           ) : block ? (
             <>
               <div className="mb-4">
