@@ -351,25 +351,29 @@ function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, ca
             </div>
           </div>
 
-          {/* Creator — multi-select from team */}
+          {/* Creator — dropdown voegt toe, gekozen namen staan eronder */}
           <div>
-            <label className="text-[11px] text-zinc-500 mb-1.5 block font-medium uppercase tracking-wide">Creator</label>
-            {teamMembers.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {teamMembers.map(m => (
-                  <button key={m.id} type="button" onClick={() => toggleCreator(m.name)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
-                    style={{
-                      backgroundColor: creators.includes(m.name) ? 'rgba(168,85,247,0.15)' : 'rgba(39,39,42,0.8)',
-                      border: creators.includes(m.name) ? '1px solid rgba(168,85,247,0.4)' : '1px solid rgba(63,63,70,0.5)',
-                      color: creators.includes(m.name) ? '#a855f7' : '#71717a',
-                    }}>
-                    {m.name}
+            <label htmlFor="post-creator" className="text-[11px] text-zinc-500 mb-1.5 block font-medium uppercase tracking-wide">Creator</label>
+            <select id="post-creator" value="" onChange={e => { if (e.target.value) toggleCreator(e.target.value) }}
+              className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-zinc-600 transition-colors [color-scheme:dark]">
+              <option value="">
+                {teamMembers.length === 0 ? 'Geen teamleden gevonden' : creators.length > 0 ? 'Nog iemand toevoegen…' : 'Kies een creator…'}
+              </option>
+              {teamMembers.filter(m => !creators.includes(m.name)).map(m => (
+                <option key={m.id} value={m.name}>{m.name}</option>
+              ))}
+            </select>
+            {creators.length > 0 && (
+              <div className="flex flex-wrap gap-2 mt-2">
+                {creators.map(name => (
+                  <button key={name} type="button" onClick={() => toggleCreator(name)} aria-label={`${name} verwijderen`} title="Verwijderen"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-opacity hover:opacity-75"
+                    style={{ backgroundColor: 'rgba(168,85,247,0.15)', border: '1px solid rgba(168,85,247,0.4)', color: '#a855f7' }}>
+                    {name}
+                    {canEdit && <X size={11} />}
                   </button>
                 ))}
               </div>
-            ) : (
-              <p className="text-xs text-zinc-600">Geen teamleden gevonden</p>
             )}
           </div>
 
