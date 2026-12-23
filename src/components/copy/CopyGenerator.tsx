@@ -79,6 +79,7 @@ export default function CopyGenerator({ clientId, clientName, canTeach = false }
   const [newExample, setNewExample] = useState('')
   const [loadingExamples, setLoadingExamples] = useState(true)
   const [savingExample, setSavingExample] = useState(false)
+  const [exampleError, setExampleError] = useState<string | null>(null)
 
   // Vaste feedback
   const [feedback, setFeedback] = useState<CopyFeedback[]>([])
@@ -263,15 +264,18 @@ export default function CopyGenerator({ clientId, clientName, canTeach = false }
   async function handleSaveExample() {
     if (!newExample.trim()) return
     setSavingExample(true)
+    setExampleError(null)
     const { data: { user } } = await supabase.auth.getUser()
-    const { data } = await supabase.from('copy_examples').insert({
+    const { data, error } = await supabase.from('copy_examples').insert({
       client_id: clientId,
       content: newExample.trim(),
       platform: null,
       copy_type_name: selectedType || null,
       created_by: user?.email,
     }).select().single()
-    if (data) {
+    if (error || !data) {
+      setExampleError('Bewaren mislukt. Je tekst staat er nog; probeer het opnieuw.')
+    } else {
       setExamples(prev => [data as CopyExample, ...prev])
       setNewExample('')
     }
@@ -279,7 +283,10 @@ export default function CopyGenerator({ clientId, clientName, canTeach = false }
   }
 
   async function handleDeleteExample(id: string) {
-    await supabase.from('copy_examples').delete().eq('id', id)
+    setExampleError(null)
+    // Met select: zonder recht geeft de database geen fout, maar nul rijen.
+    const { data, error } = await supabase.from('copy_examples').delete().eq('id', id).select('id')
+    if (error || !data?.length) return setExampleError('Verwijderen mislukt. Probeer het opnieuw.')
     setExamples(prev => prev.filter(e => e.id !== id))
   }
 
@@ -515,6 +522,8 @@ export default function CopyGenerator({ clientId, clientName, canTeach = false }
                     </button>
                   </div>
                 )}
+
+                {exampleError && <p className="text-sm text-red-400">{exampleError}</p>}
 
                 {loadingExamples ? (
                   <div className="flex items-center gap-2 text-xs text-zinc-600">

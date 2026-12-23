@@ -9,8 +9,6 @@ import {
   FileArchive, File, FileCode, FileType2,
   AlertCircle, GripVertical, ArrowUpDown, Palette, Link2,
 } from 'lucide-react'
-import { useEditor, EditorContent } from '@tiptap/react'
-import StarterKit from '@tiptap/starter-kit'
 import JSZip from 'jszip'
 import { FileRecord } from '@/types/database'
 import { DriveThumbnail, DrivePreviewModal } from '@/components/shared/DrivePreview'
@@ -23,10 +21,6 @@ import { MAX_ZIP_BYTES, MAX_ZIP_LABEL, saveZip, uniqueZipPath } from '@/lib/zip-
 
 function escapeHtml(s: string) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-function textToHtml(text: string) {
-  return text.split('\n').map(line => `<p>${escapeHtml(line)}</p>`).join('')
 }
 
 const TEXT_EXTENSIONS = new Set(['txt', 'csv', 'md', 'json', 'xml', 'html', 'rtf', 'css', 'js', 'ts', 'yaml', 'yml', 'sh', 'sql'])
@@ -508,34 +502,28 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
   const [savingEdit, setSavingEdit] = useState(false)
   const [editError, setEditError] = useState<string | null>(null)
   const [wasRtf, setWasRtf] = useState(false)
+  const [editOriginal, setEditOriginal] = useState('')
+  const [editCrlf, setEditCrlf] = useState(false)
+  // Zonder geladen inhoud mag er niet bewaard worden: dat zou het bestand leegmaken.
+  const [editLoaded, setEditLoaded] = useState(false)
+
+  function closeEdit() {
+    if (editContent !== editOriginal && !confirm('Je wijzigingen zijn niet opgeslagen. Toch sluiten?')) return
+    setEditingFile(null)
+  }
 
   useEffect(() => {
     if (!folderToDelete && !editingFile) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       setFolderToDelete(null)
-      setEditingFile(null)
+      if (editingFile) closeEdit()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [folderToDelete, editingFile])
-
-  const editor = useEditor({
-    extensions: [StarterKit],
-    content: '',
-    editorProps: {
-      attributes: {
-        class: 'prose prose-invert prose-sm max-w-none focus:outline-none px-4 py-4 min-h-full',
-      },
-    },
-  })
-
-  // Set editor content whenever the loaded text changes (handles editor-not-ready timing)
-  useEffect(() => {
-    if (!editor || !editContent) return
-    editor.commands.setContent(textToHtml(editContent))
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editContent, editor])
+    // Met de tekst erbij, anders vergelijkt Escape met een oude versie.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folderToDelete, editingFile, editContent, editOriginal])
 
   // Global search across all folders
   const [globalResults, setGlobalResults] = useState<(FileRecord & { folder?: { id: string; name: string } | null })[]>([])
@@ -1354,14 +1342,20 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
     setLoadingEdit(true)
     setEditError(null)
     setEditContent('')
-    editor?.commands.clearContent()
+    setEditOriginal('')
+    setEditLoaded(false)
     setWasRtf(file.file_type.toLowerCase() === 'rtf')
     setEditingFile(file)
     try {
       const res = await fetch(`${filesApi}?id=${file.id}&mode=content`)
       if (!res.ok) throw new Error('Fout bij laden')
       const text = await res.text()
-      setEditContent(text)
+      // Een tekstvak rekent met \n; bij het bewaren komt \r\n terug.
+      setEditCrlf(text.includes('\r\n'))
+      const shown = text.replace(/\r\n?/g, '\n')
+      setEditContent(shown)
+      setEditOriginal(shown)
+      setEditLoaded(true)
     } catch {
       setEditError('Kon bestandsinhoud niet laden.')
     }
@@ -1372,7 +1366,7 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
     if (!editingFile) return
     setSavingEdit(true)
     setEditError(null)
-    const content = editor ? editor.getText({ blockSeparator: '\n' }) : editContent
+    const content = editCrlf ? editContent.replace(/\n/g, '\r\n') : editContent
     try {
       const res = await fetch(`${filesApi}?id=${editingFile.id}`, {
         method: 'PATCH',
@@ -1391,7 +1385,6 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
           : f
       ))
       setEditingFile(null)
-      editor?.commands.clearContent()
     } catch {
       setEditError('Verbindingsfout.')
     }
@@ -2852,7 +2845,7 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
                 )}
               </div>
               <button
-                onClick={() => { setEditingFile(null); editor?.commands.clearContent() }}
+                onClick={closeEdit}
                 aria-label="Sluiten"
                 className="p-1.5 rounded-md text-zinc-500 hover:text-white hover:bg-zinc-800 transition-colors flex-shrink-0"
               >
@@ -2867,9 +2860,14 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
                   <Loader2 size={20} className="animate-spin text-zinc-500" />
                 </div>
               ) : (
-                <div className="flex-1 overflow-y-auto bg-zinc-900 border border-zinc-800 rounded-xl min-h-0 cursor-text [&_.ProseMirror]:min-h-[200px] [&_.ProseMirror]:text-zinc-200 [&_.ProseMirror]:text-sm [&_.ProseMirror_p]:my-1 [&_.ProseMirror_p:empty]:min-h-[1.4em] focus-within:border-zinc-600 transition-colors">
-                  <EditorContent editor={editor} />
-                </div>
+                <textarea
+                  value={editContent}
+                  onChange={e => setEditContent(e.target.value)}
+                  disabled={!editLoaded}
+                  spellCheck={false}
+                  aria-label="Inhoud van het bestand"
+                  className="flex-1 min-h-0 w-full resize-none bg-zinc-900 border border-zinc-800 rounded-xl p-4 text-sm leading-relaxed text-zinc-200 focus:outline-none focus:border-zinc-600 transition-colors"
+                />
               )}
               {editError && (
                 <div className="flex items-center gap-2 px-3 py-2 bg-red-950/50 border border-red-900/50 rounded-lg flex-shrink-0">
@@ -2882,7 +2880,7 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
             {/* Footer */}
             <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-zinc-800 flex-shrink-0">
               <button
-                onClick={() => { setEditingFile(null); editor?.commands.clearContent() }}
+                onClick={closeEdit}
                 disabled={savingEdit}
                 className="px-4 py-2 text-sm text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors"
               >
@@ -2890,7 +2888,7 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
               </button>
               <button
                 onClick={saveEdit}
-                disabled={savingEdit || loadingEdit}
+                disabled={savingEdit || loadingEdit || !editLoaded}
                 className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 style={{ backgroundColor: '#2563eb' }}
               >

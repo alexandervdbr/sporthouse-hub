@@ -13,7 +13,7 @@ export default function KennisbankButton({ clientId, clientName }: { clientId: s
 
   useEffect(() => {
     fetch(`/api/kennisbank?clientId=${clientId}`)
-      .then(r => r.json())
+      .then(r => { if (!r.ok) throw new Error(); return r.json() })
       // Alleen de vaste vragen tellen mee; eigen secties zijn onbeperkt en
       // zouden de teller boven het maximum duwen.
       .then(d => setAnswered(Object.values(d.answers ?? {}).filter(a => String(a).trim()).length))

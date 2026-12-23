@@ -22,9 +22,10 @@ export async function GET(req: NextRequest) {
     .select('question_key, answer, title, sort_order, updated_at, updated_by')
     .eq('client_id', clientId)
 
-  // Tabel bestaat nog niet: lege kennisbank in plaats van een foutmelding.
+  // Geen lege kennisbank tonen: dan lijkt alles weg en begint iemand opnieuw.
   if (error) {
-    return NextResponse.json({ answers: {}, sections: [], meta: {}, canEdit: canEditKennisbank(user, clientId) })
+    console.error('Kennisbank lezen mislukt:', error)
+    return NextResponse.json({ error: 'Kon de kennisbank niet laden.' }, { status: 500 })
   }
 
   const answers: Record<string, string> = {}
@@ -53,7 +54,8 @@ export async function PUT(req: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Niet ingelogd.' }, { status: 401 })
 
-  const { clientId, answers, sections } = await req.json()
+  // `base`: per sleutel wanneer de versie die deze gebruiker zag bewaard is.
+  const { clientId, answers, sections, base } = await req.json()
   if (!clientId || typeof answers !== 'object' || answers === null) {
     return NextResponse.json({ error: 'Ongeldig verzoek.' }, { status: 400 })
   }
@@ -62,7 +64,7 @@ export async function PUT(req: NextRequest) {
   }
 
   const now = new Date().toISOString()
-  const rows = Object.entries(answers as Record<string, unknown>)
+  let rows = Object.entries(answers as Record<string, unknown>)
     .filter(([key, value]) => VALID_KEYS.has(key) && typeof value === 'string')
     .map(([question_key, value]) => ({
       client_id: clientId,
@@ -97,12 +99,33 @@ export async function PUT(req: NextRequest) {
   if (rows.length === 0) return NextResponse.json({ saved: 0 })
 
   const admin = createAdminClient()
+
+  // Heeft een collega intussen hetzelfde antwoord gewijzigd, dan wordt dat niet
+  // overschreven maar teruggestuurd, zodat de gebruiker kan kiezen.
+  let conflicts: { question_key: string; answer: string; title: string | null; updated_at: string; updated_by: string | null }[] = []
+  if (base && typeof base === 'object') {
+    const { data: current, error: readError } = await admin
+      .from('client_knowledge')
+      .select('question_key, answer, title, updated_at, updated_by')
+      .eq('client_id', clientId)
+      .in('question_key', rows.map(r => r.question_key as string))
+    if (readError) return NextResponse.json({ error: 'Opslaan mislukt.' }, { status: 500 })
+    conflicts = (current ?? []).filter(c => {
+      const mine = rows.find(r => r.question_key === c.question_key)!
+      const seen = (base as Record<string, unknown>)[c.question_key]
+      const same = typeof seen === 'string' && new Date(seen).getTime() === new Date(c.updated_at).getTime()
+      return !same && (c.answer !== mine.answer || (c.title ?? null) !== mine.title)
+    })
+    rows = rows.filter(r => !conflicts.some(c => c.question_key === r.question_key))
+    if (rows.length === 0) return NextResponse.json({ saved: 0, updated_at: now, conflicts })
+  }
+
   const { error } = await admin
     .from('client_knowledge')
     .upsert(rows, { onConflict: 'client_id,question_key' })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ saved: rows.length })
+  return NextResponse.json({ saved: rows.length, updated_at: now, conflicts })
 }
 
 // Een eigen sectie verwijderen. Antwoorden op vaste vragen worden nooit

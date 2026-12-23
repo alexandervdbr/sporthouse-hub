@@ -123,9 +123,9 @@ function getDateRange(anchor: Date, mode: ViewMode): { start: string; end: strin
     return { start: formatDate(days[0]), end: formatDate(days[6]) }
   }
   if (mode === 'maand') {
-    const y = anchor.getFullYear(), m = anchor.getMonth() + 1
-    const last = new Date(y, m, 0).getDate()
-    return { start: `${y}-${String(m).padStart(2, '0')}-01`, end: `${y}-${String(m).padStart(2, '0')}-${String(last).padStart(2, '0')}` }
+    // Ook de dagen van de vorige en volgende maand die in het raster staan.
+    const days = getMonthDays(anchor.getFullYear(), anchor.getMonth() + 1)
+    return { start: formatDate(days[0].date), end: formatDate(days[days.length - 1].date) }
   }
   return { start: `${anchor.getFullYear()}-01-01`, end: `${anchor.getFullYear()}-12-31` }
 }
@@ -154,6 +154,11 @@ function getNavLabel(anchor: Date, mode: ViewMode): string {
   }
   if (mode === 'maand') return `${DUTCH_MONTHS[anchor.getMonth()]} ${anchor.getFullYear()}`
   return String(anchor.getFullYear())
+}
+
+// Een link zonder https ervoor zou anders naar een pagina van de Hub zelf wijzen.
+function linkHref(link: string): string {
+  return /^https?:\/\//i.test(link) ? link : `https://${link}`
 }
 
 function postColor(post: ContentPost): string {
@@ -213,6 +218,14 @@ function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, ca
   const [deleting,   setDeleting]   = useState(false)
   const [error,      setError]      = useState('')
 
+  // Naast het venster klikken of Escape mag geen ingevuld formulier wissen.
+  const current = JSON.stringify([title, date, time, platforms, format, creators, status, collab, link, caption, eventId])
+  const [initial] = useState(current)
+  const requestClose = useCallback(() => {
+    if (canEdit && current !== initial && !confirm('Je wijzigingen zijn niet opgeslagen. Toch sluiten?')) return
+    onClose()
+  }, [canEdit, current, initial, onClose])
+
   function togglePlatform(id: string) {
     setPlatforms(prev => prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id])
   }
@@ -264,20 +277,20 @@ function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, ca
   }
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') requestClose() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [requestClose])
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={requestClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div className="relative w-full max-w-xl bg-zinc-900 border border-zinc-700/50 rounded-2xl shadow-2xl flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-zinc-800 shrink-0">
           <h3 className="text-sm font-semibold text-white">{!canEdit ? 'Post bekijken' : isEditing ? 'Post bewerken' : 'Nieuwe post'}</h3>
-          <button onClick={onClose} aria-label="Sluiten" title="Sluiten" className="w-7 h-7 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 transition-colors">
+          <button onClick={requestClose} aria-label="Sluiten" title="Sluiten" className="w-7 h-7 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 transition-colors">
             <X size={14} />
           </button>
         </div>
@@ -438,7 +451,7 @@ function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, ca
           ) : <div />}
 
           <div className="flex items-center gap-2">
-            <button onClick={onClose} className="px-4 py-2 text-xs text-zinc-400 hover:text-zinc-200 transition-colors">{canEdit ? 'Annuleren' : 'Sluiten'}</button>
+            <button onClick={requestClose} className="px-4 py-2 text-xs text-zinc-400 hover:text-zinc-200 transition-colors">{canEdit ? 'Annuleren' : 'Sluiten'}</button>
             {canEdit && <button onClick={handleSave} disabled={!title.trim() || !date || saving}
               className="flex items-center gap-1.5 px-4 py-2 bg-[#3A913F] hover:bg-[#2d7a32] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg text-xs font-medium text-white transition-colors">
               {saving && <Loader2 size={12} className="animate-spin" />}
@@ -453,8 +466,8 @@ function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, ca
 
 // ─── Month View ───────────────────────────────────────────────────────────────
 
-function MonthView({ anchor, posts, today, onDayClick, onPostClick }: {
-  anchor: Date; posts: ContentPost[]; today: string
+function MonthView({ anchor, posts, today, canAdd, onDayClick, onPostClick }: {
+  anchor: Date; posts: ContentPost[]; today: string; canAdd: boolean
   onDayClick: (date: string) => void; onPostClick: (p: ContentPost) => void
 }) {
   const days = getMonthDays(anchor.getFullYear(), anchor.getMonth() + 1)
@@ -507,7 +520,7 @@ function MonthView({ anchor, posts, today, onDayClick, onPostClick }: {
                 })}
                 {dayPosts.length > 3 && <span className="text-[10px] text-zinc-600 px-1 mt-0.5">+{dayPosts.length - 3} meer</span>}
               </div>
-              {isCurrentMonth && (
+              {isCurrentMonth && canAdd && (
                 <button onClick={e => { e.stopPropagation(); onDayClick(dateStr) }}
                   className="absolute bottom-1.5 right-1.5 w-5 h-5 rounded flex items-center justify-center bg-zinc-800 text-zinc-500 hover:bg-zinc-700 hover:text-zinc-200 opacity-0 group-hover:opacity-100 transition-all">
                   <Plus size={10} />
@@ -523,8 +536,8 @@ function MonthView({ anchor, posts, today, onDayClick, onPostClick }: {
 
 // ─── Week View ────────────────────────────────────────────────────────────────
 
-function WeekView({ anchor, posts, today, onDayClick, onPostClick }: {
-  anchor: Date; posts: ContentPost[]; today: string
+function WeekView({ anchor, posts, today, canAdd, onDayClick, onPostClick }: {
+  anchor: Date; posts: ContentPost[]; today: string; canAdd: boolean
   onDayClick: (date: string) => void; onPostClick: (p: ContentPost) => void
 }) {
   const weekDays = getWeekDays(anchor)
@@ -580,10 +593,10 @@ function WeekView({ anchor, posts, today, onDayClick, onPostClick }: {
                   )
                 })}
               </div>
-              <button onClick={e => { e.stopPropagation(); onDayClick(dateStr) }}
+              {canAdd && <button onClick={e => { e.stopPropagation(); onDayClick(dateStr) }}
                 className="absolute bottom-1.5 right-1.5 w-5 h-5 rounded flex items-center justify-center bg-zinc-800 text-zinc-500 hover:bg-zinc-700 hover:text-zinc-200 opacity-0 group-hover:opacity-100 transition-all">
                 <Plus size={10} />
-              </button>
+              </button>}
             </div>
           )
         })}
@@ -639,7 +652,7 @@ function DayView({ anchor, posts, canAdd, onAddClick, onPostClick }: {
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
                   {crts.length > 0 && <span className="text-xs text-zinc-500">Creator: <span className="text-zinc-400">{crts.join(', ')}</span></span>}
                   {post.collab && <span className="text-xs text-zinc-500">Collab: <span className="text-zinc-400">{post.collab}</span></span>}
-                  {post.link && <a href={post.link} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="text-xs text-blue-400 hover:text-blue-300 underline truncate max-w-[200px]">{post.link}</a>}
+                  {post.link && <a href={linkHref(post.link)} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="text-xs text-blue-400 hover:text-blue-300 underline truncate max-w-[200px]">{post.link}</a>}
                 </div>
                 {post.copy && <p className="text-xs text-zinc-600 mt-2 line-clamp-2">{post.copy}</p>}
               </div>
@@ -793,8 +806,11 @@ export default function ContentCalendar({ clientId, canAdd = true, canDelete = t
     }
   }
 
+  // De maand laadt ook de dagen eromheen; die tellen niet mee.
+  const month = formatDate(anchor).slice(0, 7)
+  const counted = viewMode === 'maand' ? posts.filter(p => p.scheduled_date.startsWith(month)) : posts
   const statusSummary = viewMode !== 'jaar'
-    ? STATUSES.map(s => ({ ...s, count: posts.filter(p => p.status === s.id).length })).filter(s => s.count > 0)
+    ? STATUSES.map(s => ({ ...s, count: counted.filter(p => p.status === s.id).length })).filter(s => s.count > 0)
     : []
 
   return (
@@ -908,8 +924,8 @@ export default function ContentCalendar({ clientId, canAdd = true, canDelete = t
 
         {/* Calendar views */}
         <div className="flex-1 min-w-0">
-          {viewMode === 'maand' && <MonthView anchor={anchor} posts={posts} today={today} onDayClick={handleMonthDayClick} onPostClick={post => setModal({ post, date: post.scheduled_date })} />}
-          {viewMode === 'week'  && <WeekView  anchor={anchor} posts={posts} today={today} onDayClick={date => { if (canAdd) setModal({ post: null, date }) }} onPostClick={post => setModal({ post, date: post.scheduled_date })} />}
+          {viewMode === 'maand' && <MonthView anchor={anchor} posts={posts} today={today} canAdd={canAdd} onDayClick={handleMonthDayClick} onPostClick={post => setModal({ post, date: post.scheduled_date })} />}
+          {viewMode === 'week'  && <WeekView  anchor={anchor} posts={posts} today={today} canAdd={canAdd} onDayClick={date => { if (canAdd) setModal({ post: null, date }) }} onPostClick={post => setModal({ post, date: post.scheduled_date })} />}
           {viewMode === 'dag'   && <DayView   anchor={anchor} posts={posts} canAdd={canAdd} onAddClick={() => setModal({ post: null, date: formatDate(anchor) })} onPostClick={post => setModal({ post, date: post.scheduled_date })} />}
           {viewMode === 'jaar'  && <YearView  anchor={anchor} posts={posts} onMonthClick={m => { setAnchor(new Date(anchor.getFullYear(), m, 1)); setViewMode('maand') }} onDayClick={date => { setAnchor(new Date(date)); setViewMode('dag') }} />}
         </div>
