@@ -17,3 +17,10 @@ export const CHAT_ENABLED = false
 // gebruik. De tabellen projects en project_members blijven staan — Materiaal
 // kan een reservering nog aan een bestaand project hangen.
 export const PROJECTEN_ENABLED = false
+
+// Vergaderingen (de klanttool: opnemen, transcript en samenvatting). Uitgezet
+// op 2026-12-23: het team zag er het nut niet van in. De tabel meetings blijft
+// staan, dus bewaarde vergaderingen gaan niet verloren. Voor je hem terugzet:
+// live opnemen werkt alleen in Chrome en Edge, en een audiobestand opladen
+// kan niet zonder transcriptiedienst.
+export const VERGADERINGEN_ENABLED = false

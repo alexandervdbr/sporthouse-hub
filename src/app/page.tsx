@@ -1,3 +1,4 @@
+import { VERGADERINGEN_ENABLED } from '@/lib/features'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import {
@@ -29,7 +30,9 @@ const FEATURES = [
   { icon: CalendarDays, title: 'Planning',            text: 'Shoots, events and staffing planned together, with personal schedules for the team.' },
   { icon: Package,      title: 'Equipment',           text: 'Book equipment, with pick-up and return times and calendar invites.' },
   { icon: Users,        title: 'Team & freelancers',  text: 'A dedicated portal where freelancers see the work assigned to them.' },
-  { icon: Mic,          title: 'Meeting notes',       text: 'Record meetings and turn the transcript into a structured summary.' },
+  ...(VERGADERINGEN_ENABLED
+    ? [{ icon: Mic, title: 'Meeting notes', text: 'Record meetings and turn the transcript into a structured summary.' }]
+    : []),
 ]
 
 export default function HomePage() {

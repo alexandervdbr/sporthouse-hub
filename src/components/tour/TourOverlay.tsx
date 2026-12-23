@@ -1,5 +1,6 @@
 'use client'
 
+import { VERGADERINGEN_ENABLED } from '@/lib/features'
 import { useEffect, useState, useCallback } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useTour } from '@/contexts/TourContext'
@@ -31,14 +32,14 @@ const STEPS: Step[] = [
   {
     target: '[data-tour="tools-header"]',
     title: 'Klantomgeving',
-    content: 'Klik je op een klant, dan betreed je zijn eigen werkomgeving. Alles wat met die klant te maken heeft staat hier apart — vergaderingen, content, bestanden, AI — los van de andere klanten.',
+    content: 'Klik je op een klant, dan betreed je zijn eigen werkomgeving. Alles wat met die klant te maken heeft staat hier apart — content, bestanden, AI — los van de andere klanten.',
     placement: 'bottom',
     requiresPage: '/clients/',
   },
   {
     target: '[data-tour="search-button"]',
     title: 'Zoeken  ⌘K',
-    content: 'Naarmate de Hub groeit, wordt zoeken steeds belangrijker. Met ⌘K doorzoek je alles in één keer — klanten, bestanden, vergaderingen en meer. Onmisbaar als je snel iets wil terugvinden.',
+    content: 'Naarmate de Hub groeit, wordt zoeken steeds belangrijker. Met ⌘K doorzoek je alles in één keer — klanten, bestanden en meer. Onmisbaar als je snel iets wil terugvinden.',
     placement: 'bottom',
   },
   {
@@ -48,13 +49,13 @@ const STEPS: Step[] = [
     placement: 'bottom',
     requiresPage: '/clients/',
   },
-  {
+  ...(VERGADERINGEN_ENABLED ? [{
     target: '[data-tour="tool-meetings"]',
     title: 'Vergaderingen',
     content: 'Vergaderingen hoef je niet meer te noteren of samen te vatten. De Hub neemt op, transcribeert live, en genereert achteraf automatisch een samenvatting met actiepunten.',
-    placement: 'bottom',
+    placement: 'bottom' as const,
     requiresPage: '/clients/',
-  },
+  }] : []),
   {
     target: '[data-tour="tour-button"]',
     title: 'Rondleiding voltooid!',

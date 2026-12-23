@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { VERGADERINGEN_ENABLED } from '@/lib/features'
 
 // Een uitgezette tool is ook via de API dicht, vergaderingen vragen het recht
 // 'vergaderingen', en de Copy Generator krijgt de kennisbank mee.
@@ -134,7 +135,22 @@ describe('vaste feedback', () => {
   })
 })
 
-describe('vergaderingen', () => {
+it('vergaderingen staan in de koelkast: dicht voor iedereen, ook met het recht of als admin', async () => {
+  const { MANAGEABLE_TOOLS } = await import('@/lib/client-tools')
+  expect(MANAGEABLE_TOOLS.some(t => t.id === 'meetings')).toBe(VERGADERINGEN_ENABLED)
+  if (VERGADERINGEN_ENABLED) return
+  const { GET, POST } = await import('@/app/api/meetings/route')
+  state.tables.clients = client({ meetings: true })
+  for (const user of [account(['vergaderingen']), account(['beheer'])]) {
+    state.user = user
+    expect((await GET(new Request('http://x/?clientId=c') as never)).status).toBe(403)
+    expect((await POST(post({ clientId: 'c', title: 't', transcription: 'x' }))).status).toBe(403)
+  }
+  expect(state.writes).toEqual([])
+})
+
+// Blijft gelden voor als de tool terugkomt.
+describe.runIf(VERGADERINGEN_ENABLED)('vergaderingen', () => {
   const statuses = async () => {
     const meetings = await import('@/app/api/meetings/route')
     const { POST: summarize } = await import('@/app/api/meetings/summarize/route')
