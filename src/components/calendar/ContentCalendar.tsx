@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { ChevronLeft, ChevronRight, Plus, X, Trash2, Loader2 } from 'lucide-react'
 import { PROJECTKALENDER_ENABLED } from '@/lib/features'
+import { addMonths } from '@/lib/date-step'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -130,11 +131,11 @@ function getDateRange(anchor: Date, mode: ViewMode): { start: string; end: strin
 }
 
 function navigateAnchor(anchor: Date, mode: ViewMode, dir: 1 | -1): Date {
+  if (mode === 'maand') return addMonths(anchor, dir)
+  if (mode === 'jaar')  return addMonths(anchor, dir * 12)
   const d = new Date(anchor)
-  if (mode === 'dag')        d.setDate(d.getDate() + dir)
-  else if (mode === 'week')  d.setDate(d.getDate() + dir * 7)
-  else if (mode === 'maand') d.setMonth(d.getMonth() + dir)
-  else                       d.setFullYear(d.getFullYear() + dir)
+  if (mode === 'dag') d.setDate(d.getDate() + dir)
+  else d.setDate(d.getDate() + dir * 7)
   return d
 }
 
@@ -186,13 +187,14 @@ interface PostModalProps {
   clientId: string
   teamMembers: TeamMember[]
   projectEvents: ClientProjectEvent[]
+  canEdit: boolean
   canDelete: boolean
   onClose: () => void
   onSave: (post: ContentPost) => void
   onDelete: (id: string) => void
 }
 
-function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, canDelete, onClose, onSave, onDelete }: PostModalProps) {
+function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, canEdit, canDelete, onClose, onSave, onDelete }: PostModalProps) {
   const isEditing = !!post?.id
 
   const [title,      setTitle]      = useState(post?.title          ?? '')
@@ -209,6 +211,7 @@ function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, ca
   const [saving,     setSaving]     = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
   const [deleting,   setDeleting]   = useState(false)
+  const [error,      setError]      = useState('')
 
   function togglePlatform(id: string) {
     setPlatforms(prev => prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id])
@@ -219,8 +222,9 @@ function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, ca
   }
 
   async function handleSave() {
-    if (!title.trim() || !date) return
+    if (!canEdit || !title.trim() || !date) return
     setSaving(true)
+    setError('')
     const body = {
       title:          title.trim(),
       copy:           caption   || null,
@@ -235,21 +239,28 @@ function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, ca
       event_id:       eventId  || null,
     }
     try {
-      if (isEditing) {
-        const res = await fetch(`/api/calendar/${post!.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-        onSave(await res.json())
-      } else {
-        const res = await fetch('/api/calendar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, ...body }) })
-        onSave(await res.json())
-      }
+      const res = isEditing
+        ? await fetch(`/api/calendar/${post!.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        : await fetch('/api/calendar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, ...body }) })
+      if (!res.ok) throw new Error(res.status === 403 ? 'Je hebt geen rechten om posts op te slaan.' : 'Opslaan mislukt. Probeer opnieuw.')
+      onSave(await res.json())
+    } catch (e) {
+      setError(e instanceof Error && !(e instanceof TypeError) ? e.message : 'Geen verbinding. Probeer opnieuw.')
     } finally { setSaving(false) }
   }
 
   async function handleDelete() {
     if (!post?.id) return
     setDeleting(true)
-    try { await fetch(`/api/calendar/${post.id}`, { method: 'DELETE' }); onDelete(post.id) }
-    finally { setDeleting(false) }
+    setError('')
+    try {
+      const res = await fetch(`/api/calendar/${post.id}`, { method: 'DELETE' })
+      // 404: iemand anders was al eerst. Dan mag hij hier ook weg.
+      if (!res.ok && res.status !== 404) throw new Error()
+      onDelete(post.id)
+    } catch {
+      setError('Verwijderen mislukt. De post staat er nog.')
+    } finally { setDeleting(false) }
   }
 
   useEffect(() => {
@@ -265,14 +276,15 @@ function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, ca
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-zinc-800 shrink-0">
-          <h3 className="text-sm font-semibold text-white">{isEditing ? 'Post bewerken' : 'Nieuwe post'}</h3>
+          <h3 className="text-sm font-semibold text-white">{!canEdit ? 'Post bekijken' : isEditing ? 'Post bewerken' : 'Nieuwe post'}</h3>
           <button onClick={onClose} aria-label="Sluiten" title="Sluiten" className="w-7 h-7 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 transition-colors">
             <X size={14} />
           </button>
         </div>
 
         {/* Body */}
-        <div className="overflow-y-auto flex-1 px-6 py-4 flex flex-col gap-4">
+        <div className="overflow-y-auto flex-1 px-6 py-4">
+        <fieldset disabled={!canEdit} className="min-w-0 flex flex-col gap-4">
 
           {/* Korte omschrijving */}
           <div>
@@ -401,7 +413,10 @@ function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, ca
               placeholder="De volledige caption voor deze post…"
               className="w-full bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-zinc-600 transition-colors resize-none" />
           </div>
+        </fieldset>
         </div>
+
+        {error && <p className="px-6 pt-3 text-xs text-red-400">{error}</p>}
 
         {/* Footer */}
         <div className="flex items-center justify-between px-6 py-4 border-t border-zinc-800 shrink-0">
@@ -423,12 +438,12 @@ function PostModal({ post, defaultDate, clientId, teamMembers, projectEvents, ca
           ) : <div />}
 
           <div className="flex items-center gap-2">
-            <button onClick={onClose} className="px-4 py-2 text-xs text-zinc-400 hover:text-zinc-200 transition-colors">Annuleren</button>
-            <button onClick={handleSave} disabled={!title.trim() || !date || saving}
+            <button onClick={onClose} className="px-4 py-2 text-xs text-zinc-400 hover:text-zinc-200 transition-colors">{canEdit ? 'Annuleren' : 'Sluiten'}</button>
+            {canEdit && <button onClick={handleSave} disabled={!title.trim() || !date || saving}
               className="flex items-center gap-1.5 px-4 py-2 bg-[#3A913F] hover:bg-[#2d7a32] disabled:opacity-40 disabled:cursor-not-allowed rounded-lg text-xs font-medium text-white transition-colors">
               {saving && <Loader2 size={12} className="animate-spin" />}
               {isEditing ? 'Opslaan' : 'Toevoegen'}
-            </button>
+            </button>}
           </div>
         </div>
       </div>
@@ -707,6 +722,9 @@ export default function ContentCalendar({ clientId, canAdd = true, canDelete = t
   const [loading,       setLoading]       = useState(true)
   const [modal,         setModal]         = useState<{ post: Partial<ContentPost> | null; date: string | null } | null>(null)
 
+  const [loadError,     setLoadError]     = useState(false)
+  const loadSeq = useRef(0)
+
   const today = formatDate(now)
 
   // Fetch team members + project events once
@@ -725,14 +743,24 @@ export default function ContentCalendar({ clientId, canAdd = true, canDelete = t
   }, [clientId])
 
   const loadPosts = useCallback(async () => {
+    // Bij snel bladeren mag een traag antwoord van een vorige maand het
+    // nieuwere niet overschrijven.
+    const seq = ++loadSeq.current
     setLoading(true)
     try {
       const { start, end } = getDateRange(anchor, viewMode)
       const eventParam = filterEventId ? `&eventId=${filterEventId}` : ''
       const res  = await fetch(`/api/calendar?clientId=${clientId}&startDate=${start}&endDate=${end}${eventParam}`)
+      if (!res.ok) throw new Error()
       const data = await res.json()
+      if (seq !== loadSeq.current) return
       setPosts(Array.isArray(data) ? data : [])
-    } finally { setLoading(false) }
+      setLoadError(false)
+    } catch {
+      if (seq !== loadSeq.current) return
+      setPosts([])
+      setLoadError(true)
+    } finally { if (seq === loadSeq.current) setLoading(false) }
   }, [clientId, anchor, viewMode, filterEventId])
 
   useEffect(() => { loadPosts() }, [loadPosts])
@@ -751,6 +779,18 @@ export default function ContentCalendar({ clientId, canAdd = true, canDelete = t
   function handleDelete(id: string) {
     setPosts(prev => prev.filter(p => p.id !== id))
     setModal(null)
+  }
+
+  // Op een gsm toont de maand alleen bolletjes. Tikken op een dag met posts
+  // opent daarom die dag, anders kom je nooit bij een bestaande post.
+  function handleMonthDayClick(date: string) {
+    const isNarrow = window.matchMedia('(max-width: 639px)').matches
+    if (isNarrow && posts.some(p => p.scheduled_date === date)) {
+      setAnchor(new Date(`${date}T12:00`))
+      setViewMode('dag')
+    } else if (canAdd) {
+      setModal({ post: null, date })
+    }
   }
 
   const statusSummary = viewMode !== 'jaar'
@@ -796,6 +836,13 @@ export default function ContentCalendar({ clientId, canAdd = true, canDelete = t
           </div>
         </div>
       </div>
+
+      {loadError && (
+        <p className="text-sm text-red-400">
+          De posts konden niet geladen worden.{' '}
+          <button onClick={loadPosts} className="underline hover:text-red-300">Opnieuw proberen</button>
+        </p>
+      )}
 
       {/* Main area: sidebar + calendar */}
       <div className="flex gap-4 items-start">
@@ -861,7 +908,7 @@ export default function ContentCalendar({ clientId, canAdd = true, canDelete = t
 
         {/* Calendar views */}
         <div className="flex-1 min-w-0">
-          {viewMode === 'maand' && <MonthView anchor={anchor} posts={posts} today={today} onDayClick={date => { if (canAdd) setModal({ post: null, date }) }} onPostClick={post => setModal({ post, date: post.scheduled_date })} />}
+          {viewMode === 'maand' && <MonthView anchor={anchor} posts={posts} today={today} onDayClick={handleMonthDayClick} onPostClick={post => setModal({ post, date: post.scheduled_date })} />}
           {viewMode === 'week'  && <WeekView  anchor={anchor} posts={posts} today={today} onDayClick={date => { if (canAdd) setModal({ post: null, date }) }} onPostClick={post => setModal({ post, date: post.scheduled_date })} />}
           {viewMode === 'dag'   && <DayView   anchor={anchor} posts={posts} canAdd={canAdd} onAddClick={() => setModal({ post: null, date: formatDate(anchor) })} onPostClick={post => setModal({ post, date: post.scheduled_date })} />}
           {viewMode === 'jaar'  && <YearView  anchor={anchor} posts={posts} onMonthClick={m => { setAnchor(new Date(anchor.getFullYear(), m, 1)); setViewMode('maand') }} onDayClick={date => { setAnchor(new Date(date)); setViewMode('dag') }} />}
@@ -881,7 +928,7 @@ export default function ContentCalendar({ clientId, canAdd = true, canDelete = t
 
       {modal !== null && (
         <PostModal post={modal.post} defaultDate={modal.date} clientId={clientId} teamMembers={teamMembers} projectEvents={projectEvents}
-          canDelete={canDelete} onClose={() => setModal(null)} onSave={handleSave} onDelete={handleDelete} />
+          canEdit={canAdd} canDelete={canDelete} onClose={() => setModal(null)} onSave={handleSave} onDelete={handleDelete} />
       )}
     </div>
   )

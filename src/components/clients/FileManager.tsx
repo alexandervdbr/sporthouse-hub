@@ -19,7 +19,7 @@ import { ALLOWED_UPLOAD_HINT, MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from '@/lib/u
 import { rememberUpload, forgetUpload, pendingUploadsFor, type PendingUpload } from '@/lib/pending-uploads'
 import { putFileToDrive } from '@/lib/drive-upload-client'
 import { shortenUuid } from '@/lib/short-id'
-import { MAX_ZIP_BYTES, MAX_ZIP_LABEL, saveZip } from '@/lib/zip-download'
+import { MAX_ZIP_BYTES, MAX_ZIP_LABEL, saveZip, uniqueZipPath } from '@/lib/zip-download'
 
 function escapeHtml(s: string) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -75,6 +75,7 @@ interface PendingEntry {
   status: 'pending' | 'uploading' | 'done' | 'error'
   progress: number // 0-100, only meaningful while status === 'uploading'
   error?: string
+  uploadUrl?: string // session of the last attempt, so a retry can drop it
 }
 
 // Recursively reads a dropped directory entry (Chrome/Edge/Safari cap each
@@ -700,9 +701,11 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
 
   useEffect(() => { if (showTrash) loadTrash() }, [showTrash, loadTrash])
 
-  // Global search: fires whenever the search query changes
+  // Global search: fetched once when a search starts. Typing on only filters
+  // what's already here — it used to pull the full list again per letter.
+  const isSearching = search.trim() !== ''
   useEffect(() => {
-    if (!search.trim()) { setGlobalResults([]); return }
+    if (!isSearching) { setGlobalResults([]); return }
     let cancelled = false
     setGlobalLoading(true)
     fetch(`${filesApi}?${scopeQuery}&all=true`)
@@ -710,7 +713,7 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
       .then(data => { if (!cancelled) { setGlobalResults(data); setGlobalLoading(false) } })
       .catch(() => { if (!cancelled) setGlobalLoading(false) })
     return () => { cancelled = true }
-  }, [search, filesApi, scopeQuery])
+  }, [isSearching, filesApi, scopeQuery])
 
   function navigateInto(folder: FolderRecord) {
     setBreadcrumbs(prev => {
@@ -829,6 +832,8 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
       const result = await res.json().catch(() => null)
       if (!res.ok) throw new Error(result?.error ?? `Hernoemen mislukt (${res.status}).`)
       // The server may have put the extension back; show what it stored.
+      const stored = result?.filename ?? name
+      setGlobalResults(prev => prev.map(f => f.id === file.id ? { ...f, filename: stored } : f))
       if (result?.filename && result.filename !== name) {
         setFiles(prev => prev.map(f => f.id === file.id ? { ...f, filename: result.filename } : f))
       }
@@ -1172,8 +1177,11 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
       const parentPath = idx === -1 ? '' : dirPath.slice(0, idx)
       const parentId = await resolveFolderId(parentPath)
 
+      // Throws rather than falling back to "no folder": that used to drop the
+      // files into the root without a word.
       const listRes = await fetch(`${foldersApi}?${scopeQuery}&parentId=${parentId ?? 'null'}`)
-      const existing: FolderRecord[] = listRes.ok ? await listRes.json() : []
+      if (!listRes.ok) throw new Error('Kon de mappen niet lezen.')
+      const existing: FolderRecord[] = await listRes.json()
       let match = existing.find(f => f.name === name)
 
       if (!match) {
@@ -1182,10 +1190,11 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ [scopeKey]: scopeValue, name, parentId }),
         })
-        match = createRes.ok ? await createRes.json() : undefined
+        if (!createRes.ok) throw new Error('Kon de map niet aanmaken.')
+        match = await createRes.json() as FolderRecord
       }
 
-      const id = match?.id ?? null
+      const id = match.id
       folderCache.set(dirPath, id)
       return id
     }
@@ -1197,7 +1206,7 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
     try {
       for (const dir of uniqueDirs) await resolveFolderId(dir)
     } catch {
-      setUploadError('Kon mapstructuur niet aanmaken.')
+      setUploadError('Kon de mapstructuur niet aanmaken. Er is niets geüpload.')
       setUploading(false)
       return
     }
@@ -1216,6 +1225,10 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
         try {
           const folderId = folderCache.get(dirOf(entry.relativePath)) ?? null
 
+          // A retry starts over, so the interrupted-upload prompt for the
+          // previous attempt would only invite a duplicate.
+          if (entry.uploadUrl) forgetUpload(entry.uploadUrl)
+
           // 1. Open a Drive resumable-upload session (small, fast, no bytes).
           const sessionRes = await fetch(`${filesApi}/upload-session`, {
             method: 'POST',
@@ -1233,6 +1246,7 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
             throw new Error(error ?? 'Upload mislukt.')
           }
           const { uploadUrl } = await sessionRes.json()
+          setPendingEntries(prev => prev.map((e, j) => j === i ? { ...e, uploadUrl } : e))
 
           // Noted before a single byte goes out, so a tab closed mid-upload
           // leaves something to come back to. Drive holds the session for
@@ -1324,6 +1338,9 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
       setUploadSuccess(`${doneCount} bestand${doneCount !== 1 ? 'en' : ''} succesvol geüpload.`)
       setPendingEntries([]); setDescription('')
     } else {
+      // Only what failed stays in the list, so trying again can't upload the
+      // rest a second time.
+      setPendingEntries(prev => prev.filter(e => e.status !== 'done'))
       setUploadError(`${errorCount} bestand${errorCount !== 1 ? 'en' : ''} mislukt, ${doneCount} gelukt.`)
     }
     loadData()
@@ -1545,6 +1562,7 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
       const res = await fetch(`${filesApi}?id=${fileId}`, { method: 'DELETE' })
       const result = await res.json().catch(() => null)
       if (!res.ok) throw new Error(result?.error ?? `Verwijderen mislukt (${res.status}).`)
+      setGlobalResults(prev => prev.filter(f => f.id !== fileId))
       // Still surfaced: the file is out of the app but Drive didn't follow.
       setDeleteWarning(result?.warning ?? null)
     } catch (err) {
@@ -1595,6 +1613,14 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
     setZipDriveUrl(driveFolderId ? driveFolderUrl(driveFolderId) : null)
   }
 
+  // Checked, because a refused download answers with a short JSON error — which
+  // used to end up in the zip under the file's own name.
+  async function fetchForZip(id: string): Promise<Blob> {
+    const res = await fetch(`${filesApi}/download?id=${id}`)
+    if (!res.ok) throw new Error(`Download mislukt (${res.status}).`)
+    return res.blob()
+  }
+
   async function handleDownloadSelection() {
     if (!selectedIds.size && !selectedFolderIds.size) return
     setDownloadingZip(true)
@@ -1626,16 +1652,17 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
       }
 
       const zip = new JSZip()
+      const taken = new Set<string>()
 
       await Promise.all(pickedFiles.map(async (file) => {
-        const blob = await fetch(`${filesApi}/download?id=${file.id}`).then(r => r.blob())
-        zip.file(file.filename, blob)
+        const path = uniqueZipPath(taken, file.filename)
+        zip.file(path, await fetchForZip(file.id))
       }))
 
       await Promise.all(folderContents.map(async ({ folderName, files: folderFiles }) => {
         await Promise.all(folderFiles.map(async (f) => {
-          const blob = await fetch(`${filesApi}/download?id=${f.id}`).then(r => r.blob())
-          zip.file(`${folderName}/${f.relativePath}`, blob)
+          const path = uniqueZipPath(taken, `${folderName}/${f.relativePath}`)
+          zip.file(path, await fetchForZip(f.id))
         }))
       }))
 
@@ -1665,9 +1692,10 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
       }
 
       const zip = new JSZip()
+      const taken = new Set<string>()
       await Promise.all(folderFiles.map(async (f) => {
-        const blob = await fetch(`${filesApi}/download?id=${f.id}`).then(r => r.blob())
-        zip.file(f.relativePath, blob)
+        const path = uniqueZipPath(taken, f.relativePath)
+        zip.file(path, await fetchForZip(f.id))
       }))
       await saveZip(zip, `${folderName}.zip`)
     } catch {
@@ -1689,6 +1717,8 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
       })
     )
     const failed = responses.filter(r => !r.ok).length
+    const gone = new Set(ids.filter((_, i) => responses[i].ok))
+    setGlobalResults(prev => prev.filter(f => !gone.has(f.id)))
     setDeleteError(failed > 0
       ? `${failed} van de ${ids.length} bestanden konden niet verwijderd worden en staan er nog.`
       : null)
@@ -1839,7 +1869,7 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
           <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
           <input
             type="text"
-            placeholder="Zoeken in deze map..."
+            placeholder="Zoeken in alle mappen..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-9 pr-4 py-2 bg-zinc-900 border border-zinc-800 rounded-lg text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-700 transition-colors"

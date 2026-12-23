@@ -101,7 +101,7 @@ export default function ClubLookup({
   const [deletingCompId, setDeletingCompId] = useState<string | null>(null)
 
   const [csvImporting, setCsvImporting] = useState(false)
-  const [csvResult, setCsvResult] = useState<{ inserted: number; updated: number; skipped: number; competitionsAdded: number } | null>(null)
+  const [csvResult, setCsvResult] = useState<{ inserted: number; updated: number; skipped: number; failed: number; competitionsAdded: number } | null>(null)
 
   // Seizoensupdate modal
   const [showSeasonModal, setShowSeasonModal] = useState(false)
@@ -199,7 +199,7 @@ export default function ClubLookup({
         const updated = await res.json()
         setClubs(prev => prev.map(c => c.id === editingId ? updated : c))
         setEditingId(null)
-      }
+      } else alert('Opslaan mislukt.')
     } finally {
       setSavingEdit(false)
     }
@@ -209,7 +209,8 @@ export default function ClubLookup({
     if (!confirm('Club verwijderen?')) return
     setDeletingId(id)
     try {
-      await fetch(`/api/club-lookup/clubs?id=${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/club-lookup/clubs?id=${id}`, { method: 'DELETE' })
+      if (!res.ok) { alert('Verwijderen mislukt.'); return }
       setClubs(prev => prev.filter(c => c.id !== id))
       if (selectedClub?.id === id) setSelectedClub(null)
     } finally {
@@ -232,7 +233,7 @@ export default function ClubLookup({
         setClubs(prev => [...prev, newClub])
         setAddForm({ full_name: '', short_name: '', competition: '', level: '', country: '', sofascore_id: '' })
         setShowAdd(false)
-      }
+      } else alert('Toevoegen mislukt.')
     } finally {
       setAddingSaving(false)
     }
@@ -255,9 +256,10 @@ export default function ClubLookup({
       })
       if (res.ok) {
         const c = await res.json()
-        setCompetitions(prev => [...prev, c].sort((a, b) => a.name.localeCompare(b.name)))
+        // Bestond ze al, dan geeft de server die terug: vervangen, niet dubbel tonen.
+        setCompetitions(prev => [...prev.filter(p => p.id !== c.id), c].sort((a, b) => a.name.localeCompare(b.name)))
         setNewComp({ name: '', country: '', level: '' })
-      }
+      } else alert('Toevoegen mislukt.')
     } finally {
       setAddingComp(false)
     }
@@ -266,7 +268,8 @@ export default function ClubLookup({
   async function deleteCompetition(id: string) {
     setDeletingCompId(id)
     try {
-      await fetch(`/api/club-lookup/competitions?id=${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/club-lookup/competitions?id=${id}`, { method: 'DELETE' })
+      if (!res.ok) { alert('Verwijderen mislukt.'); return }
       setCompetitions(prev => prev.filter(c => c.id !== id))
     } finally {
       setDeletingCompId(null)
@@ -362,7 +365,7 @@ export default function ClubLookup({
         setUpdateResult(result)
         const r = await fetch(`/api/club-lookup/clubs?clientId=${clientId}`)
         if (r.ok) setClubs(await r.json())
-      }
+      } else alert('Seizoensupdate mislukt.')
     } finally {
       setApplyingUpdate(false)
     }
@@ -384,13 +387,11 @@ export default function ClubLookup({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clientId, csv: text }),
       })
-      const data = await res.json().catch(() => null)
       if (!res.ok) {
-        const msg = typeof data === 'string' ? data : (data?.error ?? data?.message ?? 'CSV import mislukt')
-        alert(msg)
+        alert((await res.text().catch(() => '')) || 'CSV import mislukt')
         return
       }
-      setCsvResult(data)
+      setCsvResult(await res.json())
       const [clubsRes, compsRes] = await Promise.all([
         fetch(`/api/club-lookup/clubs?clientId=${clientId}`),
         fetch(`/api/club-lookup/competitions?clientId=${clientId}`),
@@ -766,7 +767,7 @@ export default function ClubLookup({
                 <h3 className="text-sm font-semibold text-zinc-300 mb-1">CSV import</h3>
                 <p className="text-xs text-zinc-500 mb-4">
                   Verwachte kolommen: <span className="font-mono text-zinc-400">full_name, short_name, competition, level, country, sofascore_id</span><br />
-                  Bestaande interne namen worden nooit overschreven — enkel competitie, land en niveau worden bijgewerkt.
+                  Bestaande interne namen worden nooit overschreven — enkel competitie, land en niveau worden bijgewerkt. Lege cellen en ontbrekende kolommen laten staan wat er al is.
                 </p>
                 <label className="flex items-center gap-2 px-4 py-2 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 rounded-lg text-sm font-medium cursor-pointer transition-colors w-fit">
                   {csvImporting ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
@@ -776,6 +777,7 @@ export default function ClubLookup({
                 {csvResult && (
                   <p className="mt-3 text-xs text-zinc-400 font-mono">
                     ✓ {csvResult.inserted} clubs toegevoegd · {csvResult.updated} bijgewerkt · {csvResult.skipped} overgeslagen
+                    {csvResult.failed > 0 && <span className="text-red-400"> · {csvResult.failed} mislukt</span>}
                     {csvResult.competitionsAdded > 0 && (
                       <><br />↳ {csvResult.competitionsAdded} {csvResult.competitionsAdded === 1 ? 'nieuwe competitie' : 'nieuwe competities'} gedetecteerd</>
                     )}
