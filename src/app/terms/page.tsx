@@ -38,7 +38,8 @@ export default function TermsPage() {
 
       <LegalSection id="accounts" title="2. Accounts and access">
         <ul>
-          <li>Accounts are created by an administrator. You sign in with the Google account linked to your invitation.</li>
+          <li>Accounts are created by an administrator. You sign in with the Google account linked to your
+            invitation or, if an administrator allows it, with a one-time code sent to your email address.</li>
           <li>Your account is personal. Do not share it or let anyone else use your session.</li>
           <li>What you can see and do depends on the role an administrator assigns to you.</li>
           <li>We can change, suspend or end your access at any time, for example when your work with {LEGAL.operator}{' '}
@@ -69,7 +70,7 @@ export default function TermsPage() {
 
       <LegalSection id="third-parties" title="5. Third-party services">
         <p>
-          {LEGAL.appName} relies on third-party services such as Google, Supabase, Vercel and Anthropic. Their own
+          {LEGAL.appName} relies on third-party services such as Google, Supabase, Vercel, Anthropic and Asana. Their own
           terms apply to your use of them, for example Google&apos;s terms to your Google account. How we share data
           with them is described in our <Link href="/privacy">Privacy Policy</Link>.
         </p>

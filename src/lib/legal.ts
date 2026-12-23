@@ -11,7 +11,8 @@
 //
 // JURIDISCH NAKIJKEN — door SporthouseGroup gekozen, niet door een jurist
 // getoetst: legalBasis, transferSafeguards, contentRetention, governingLaw, en
-// de verklaring over de Limited Use-vereisten van Google op /privacy.
+// de verklaring over de Limited Use-vereisten van Google op /privacy, en wat daar
+// staat over de AI-tools, Asana en inloggen met een code (23 december 2026).
 
 export const LEGAL = {
   appName: 'Sporthouse Hub',
