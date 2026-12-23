@@ -25,15 +25,15 @@ export default function PrivacyPolicyPage() {
       intro={
         <p>
           This policy explains what personal data {LEGAL.appName} collects, why, how it is stored and shared,
-          and which rights you have. It applies to everyone who uses {LEGAL.appName}: {LEGAL.operator} staff,
-          freelancers, and people who open a link shared from the platform.
+          and which rights you have. It applies to {LEGAL.operator} staff who use {LEGAL.appName} and to people
+          who open a link shared from the platform.
         </p>
       }
     >
       <LegalSection id="who-we-are" title="1. Who we are">
         <p>
-          {LEGAL.appName} is an internal tool built and operated by {LEGAL.operator} for its own staff and
-          freelancers. It is not a public consumer product: there is no public sign-up, and accounts are created
+          {LEGAL.appName} is an internal tool built and operated by {LEGAL.operator} for its own staff.
+          It is not a public consumer product: there is no public sign-up, and accounts are created
           by an administrator.
         </p>
         <p>The controller of your personal data is:</p>
@@ -46,15 +46,18 @@ export default function PrivacyPolicyPage() {
       </LegalSection>
 
       <LegalSection id="data-we-collect" title="2. Data we collect">
-        <p><strong>Account data from Google Sign-In.</strong> You sign in with your Google account. Google then
+        <p><strong>Account data from Google Sign-In.</strong> Most people sign in with their Google account. Google then
           shares with us your name, email address, profile picture and Google account identifier. We request only
           the basic <code>openid</code>, <code>email</code> and <code>profile</code> scopes.</p>
-        <p><strong>Account settings set by an administrator.</strong> Your role and permissions in the platform,
-          whether you are staff or a freelancer, and, for temporary accounts, the date the account expires.</p>
+        <p><strong>Account data for sign-in with a code.</strong> Some accounts sign in with a one-time code sent by
+          email instead. For those accounts we store your name and email address.</p>
+        <p><strong>Account settings set by an administrator.</strong> Your role and permissions in the platform
+          and, for temporary accounts, the date the account expires.</p>
         <p><strong>Content you create for your work.</strong> Depending on which parts of the platform you use, this
           includes client and project records, uploaded files, planning and schedules, equipment bookings, pool car
-          reservations and damage reports, chat messages, meeting transcripts and summaries, and saved content
-          references (see section 10 on Instagram).</p>
+          reservations and damage reports, chat messages, conversations with our AI tools, meeting transcripts and
+          summaries, and saved content references (see section 10 on Instagram). To let our AI tools use uploaded
+          documents, we also store the text they contain.</p>
         <p><strong>Technical data.</strong> Cookies that keep you signed in (set by our authentication provider,
           Supabase), a push notification subscription if you choose to turn notifications on, and the request logs
           our hosting providers keep to run and secure the service.</p>
@@ -109,9 +112,12 @@ export default function PrivacyPolicyPage() {
             <Fill value={LEGAL.databaseRegion} missing="Supabase project region" />.</li>
           <li><strong>Vercel</strong>: hosting of the web application.</li>
           <li><strong>Google</strong>: Google Sign-In; Google Workspace for file storage, email and calendar
-            invitations; Google Apps Script for scheduled emails.</li>
-          <li><strong>Anthropic</strong>: AI processing of content you choose to submit, such as summarizing a
-            meeting transcript or labelling a saved content reference. Your Google account data is not sent to it.</li>
+            invitations.</li>
+          <li><strong>Anthropic</strong>: processing by our AI tools. When you use one, we send it what you enter and
+            the work information the tool needs to answer. Depending on the tool, that can include client information
+            and documents, and planning and equipment bookings with the names of colleagues. We do not send it the data we receive from your Google account.</li>
+          <li><strong>Asana</strong>: creating tasks for content planning. We send the task details and use colleagues&apos;
+            email addresses to assign the task to the right person.</li>
           <li><strong>Meta (Instagram oEmbed)</strong>: retrieving the public preview of an Instagram post you save
             (see section 10).</li>
           <li><strong>Your browser</strong>: if you record a meeting, live transcription uses your browser&apos;s
@@ -127,7 +133,7 @@ export default function PrivacyPolicyPage() {
       <LegalSection id="sharing" title="6. Who can see your data">
         <p>
           Only signed-in {LEGAL.appName} users can see data in the platform, and what each user can see depends on
-          the role an administrator gave them. Freelancers only see their own portal. A user can create a share link
+          the role an administrator gave them. A user can create a share link
           for a specific file or folder; anyone with that link can then open it without an account.
         </p>
         <p>We never sell personal data. We may disclose data if the law requires it.</p>
@@ -136,7 +142,7 @@ export default function PrivacyPolicyPage() {
       <LegalSection id="retention" title="7. How long we keep data">
         <ul>
           <li><strong>Accounts</strong> exist until an administrator removes them. Accounts with an expiry date are
-            deleted automatically on that date (checked daily).</li>
+            deleted automatically after that date.</li>
           <li><strong>Deleted files</strong> stay in the platform&apos;s trash for 30 days and are then
             permanently removed.</li>
           <li><Fill value={LEGAL.contentRetention} missing="retention period for other content and backups" /></li>
@@ -145,8 +151,8 @@ export default function PrivacyPolicyPage() {
 
       <LegalSection id="security" title="8. Security">
         <p>
-          All traffic to {LEGAL.appName} is encrypted with HTTPS. Sign-in goes through Google, so we never see or
-          store your Google password. Access inside the platform is limited by per-user authentication and
+          All traffic to {LEGAL.appName} is encrypted with HTTPS. You sign in through Google or with a one-time
+          code sent to your email address, so we never see or store your Google password. Access inside the platform is limited by per-user authentication and
           role-based permissions, so people only see the data they need for their work.
         </p>
         <p>
@@ -158,8 +164,8 @@ export default function PrivacyPolicyPage() {
       <LegalSection id="automated-decisions" title="9. Automated decision-making">
         <p>
           {LEGAL.operator} does not make decisions about you by automated means that have legal or other
-          significant consequences for you. Where {LEGAL.appName} uses AI, it only drafts summaries and labels for
-          content you submit.
+          significant consequences for you. Where {LEGAL.appName} uses AI, it answers questions and
+          suggests texts, quotes, summaries and labels. Our staff decide what to do with them.
         </p>
       </LegalSection>
 
@@ -204,7 +210,7 @@ export default function PrivacyPolicyPage() {
       <LegalSection id="deletion" title="12. Deleting your data">
         <p>
           To have your account and personal data deleted, email {mail} from the address you sign in with. We then
-          delete your account, including the name, email address and profile picture we received from Google,
+          delete your account, including the name, email address and any profile picture we hold,
           and the personal data linked to it. Work content that belongs to {LEGAL.operator}&apos;s client projects
           may be kept where we need it for those projects or are legally required to keep it.
         </p>
