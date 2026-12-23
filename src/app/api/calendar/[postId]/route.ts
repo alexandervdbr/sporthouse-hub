@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { hasSection, hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 
 export async function PATCH(
   request: NextRequest,
@@ -15,6 +16,8 @@ export async function PATCH(
   const { data: existing } = await supabase.from('content_posts').select('client_id').eq('id', postId).single()
   if (!existing) return new Response('Not found', { status: 404 })
   if (!hasClientAccess(user, existing.client_id)) return new Response('Forbidden', { status: 403 })
+  const off = await clientToolOff(existing.client_id, 'calendar')
+  if (off) return off
 
   const { title, copy, platform, status, scheduled_date, scheduled_time, format, creator, collab, link, event_id } = await request.json()
 
@@ -55,6 +58,8 @@ export async function DELETE(
   const { data: existing } = await supabase.from('content_posts').select('client_id').eq('id', postId).single()
   if (!existing) return new Response('Not found', { status: 404 })
   if (!hasClientAccess(user, existing.client_id)) return new Response('Forbidden', { status: 403 })
+  const off = await clientToolOff(existing.client_id, 'calendar')
+  if (off) return off
 
   const { error } = await supabase.from('content_posts').delete().eq('id', postId)
   if (error) return new Response(error.message, { status: 500 })

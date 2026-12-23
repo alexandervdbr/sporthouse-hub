@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 interface FolderNode {
@@ -44,6 +45,8 @@ export async function GET(
   const { data: root } = await admin.from('file_folders').select('id, name, client_id, drive_folder_id').eq('id', id).single()
   if (!root) return NextResponse.json({ error: 'Map niet gevonden.' }, { status: 404 })
   if (!hasClientAccess(user, root.client_id)) return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
+  const off = await clientToolOff(root.client_id, 'files')
+  if (off) return off
 
   const nodes = await collectFolderTree(admin, root.id)
   const pathById = new Map(nodes.map(n => [n.id, n.path]))

@@ -80,7 +80,7 @@ function SnippetCard({ snippet, index }: { snippet: Snippet; index: number }) {
   )
 }
 
-export default function SnippetsTool({ podcastName }: { clientId: string; podcastName: string }) {
+export default function SnippetsTool({ clientId, podcastName }: { clientId: string; podcastName: string }) {
   const [transcript, setTranscript] = useState('')
   const [snippets, setSnippets] = useState<Snippet[]>([])
   const [loading, setLoading] = useState(false)
@@ -96,7 +96,7 @@ export default function SnippetsTool({ podcastName }: { clientId: string; podcas
       const res = await fetch('/api/snippets', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ transcript, podcastName }),
+        body: JSON.stringify({ clientId, transcript, podcastName }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)

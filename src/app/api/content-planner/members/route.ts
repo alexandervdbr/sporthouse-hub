@@ -1,5 +1,6 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { hasClientAccess, isAdminUser } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 
 const VALID_ROLES = ['pm', 'designer']
 
@@ -23,6 +24,8 @@ export async function GET(req: Request) {
   const clientId = searchParams.get('clientId')
   if (!clientId) return new Response('clientId required', { status: 400 })
   if (!hasClientAccess(user, clientId)) return new Response('Forbidden', { status: 403 })
+  const off = await clientToolOff(clientId, 'content-planner')
+  if (off) return off
 
   const admin = createAdminClient()
   const { data, error } = await admin

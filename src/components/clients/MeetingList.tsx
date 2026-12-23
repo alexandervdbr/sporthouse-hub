@@ -46,7 +46,12 @@ function MeetingCard({ meeting, currentUserEmail }: { meeting: Meeting; currentU
 
   async function handleDelete() {
     setDeleting(true)
-    await fetch(`/api/meetings?id=${meeting.id}`, { method: 'DELETE' })
+    const res = await fetch(`/api/meetings?id=${meeting.id}`, { method: 'DELETE' }).catch(() => null)
+    if (!res?.ok) {
+      alert('Verwijderen mislukt. De vergadering staat er nog.')
+      setDeleting(false)
+      return
+    }
     router.refresh()
   }
 

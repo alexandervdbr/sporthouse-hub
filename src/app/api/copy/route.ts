@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
+import { loadKennisbankText } from '@/lib/kennisbank-server'
 import Anthropic from '@anthropic-ai/sdk'
 
 export const maxDuration = 300
@@ -18,6 +20,8 @@ export async function POST(request: NextRequest) {
   if (!clientId || !hasClientAccess(user, clientId)) {
     return new Response('Geen toegang tot deze klant.', { status: 403 })
   }
+  const off = await clientToolOff(clientId, 'copy')
+  if (off) return off
 
   // Fetch copy examples — scoped to the selected type (or general if no type selected)
   let examplesQuery = supabase
@@ -40,6 +44,13 @@ export async function POST(request: NextRequest) {
         `${i + 1}. ${e.platform ? `[${e.platform}] ` : ''}${e.content}`
       ).join('\n\n')}\n`
     : '\n(Nog geen stijlvoorbeelden toegevoegd — schrijf in een algemene professionele stijl.)\n'
+
+  // Lukt het lezen niet, dan liever copy zonder kennisbank dan geen copy.
+  const kennisbank = await loadKennisbankText(clientId).catch(err => {
+    console.error('Kennisbank lezen mislukt:', err)
+    return ''
+  })
+  const kennisbankBlock = kennisbank ? `\nKENNISBANK VAN ${clientName.toUpperCase()}:\n${kennisbank}\n` : ''
 
   const isTitelCaption = copyTypeName === 'Titel + Caption'
 
@@ -70,11 +81,11 @@ Geef 10 genummerde opties, elk met deze structuur.`
   const systemPrompt = `Je bent een ervaren copywriter voor ${clientName}, een klant van SporthouseGroup (Belgisch sport marketing en media bedrijf).
 
 Je taak is om copy te schrijven die perfect aansluit bij de identiteit van ${clientName}.
-${typeInstruction ? `\n${typeInstruction}\n` : ''}${motmInstruction}${examplesBlock}
+${typeInstruction ? `\n${typeInstruction}\n` : ''}${motmInstruction}${kennisbankBlock}${examplesBlock}
 REGELS:
 - ${forceEnglish ? 'Schrijf ALTIJD in het Engels, zonder uitzondering. Gebruik NOOIT Nederlandse woorden of zinnen, ook niet gedeeltelijk.' : 'Schrijf altijd in het Nederlands tenzij de klant duidelijk Franstalig is'}
 - Match de toon, stijl en lengte van de stijlvoorbeelden
-- Geen generieke of saaie teksten — wees specifiek en impactvol
+${kennisbank ? '- Volg de kennisbank voor doelgroep en tone of voice. Wat daar verboden of te vermijden is, gebruik je nooit, ook niet als de brief of een stijlvoorbeeld het wel doet\n' : ''}- Geen generieke of saaie teksten — wees specifiek en impactvol
 - Als een platform opgegeven is, respecteer dan de conventies van dat platform (hashtags voor Instagram, kortere tekst voor Twitter/X, professioneler voor LinkedIn)
 - Bij de eerste generatie: geef altijd exact 10 genummerde opties (1. t/m 10.), elk duidelijk gescheiden
 - Bij feedback of verfijning: pas aan op basis van de specifieke feedback`

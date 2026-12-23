@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 import Anthropic from '@anthropic-ai/sdk'
 import { parseSnippets } from '@/lib/snippets'
 
@@ -14,7 +16,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'ANTHROPIC_API_KEY niet ingesteld.' }, { status: 500 })
   }
 
-  const { transcript, podcastName } = await request.json()
+  const { clientId, transcript, podcastName } = await request.json()
+  if (!clientId || !hasClientAccess(user, clientId)) {
+    return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
+  }
+  const off = await clientToolOff(clientId, 'snippets')
+  if (off) return off
   if (!transcript?.trim()) {
     return NextResponse.json({ error: 'Transcript is leeg.' }, { status: 400 })
   }

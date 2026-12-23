@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 import { MAX_PDF_BYTES, PDF_TOO_BIG } from '@/lib/pdf-upload'
 
 export async function POST(request: NextRequest) {
@@ -19,6 +20,8 @@ export async function POST(request: NextRequest) {
   if (!hasClientAccess(user, clientId)) {
     return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
   }
+  const off = await clientToolOff(clientId, 'biocartis')
+  if (off) return off
 
   if (file.type !== 'application/pdf') {
     return NextResponse.json({ error: 'Alleen PDF-bestanden zijn toegestaan.' }, { status: 400 })

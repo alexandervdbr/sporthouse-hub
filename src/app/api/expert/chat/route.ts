@@ -3,12 +3,13 @@ import { createClient, createAdminClient } from '@/lib/supabase/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { DUTCH_DAYS, DUTCH_MONTHS } from '@/lib/planning-config'
 import { downloadFile } from '@/lib/drive-storage'
-import { formatKennisbank } from '@/lib/kennisbank-questions'
+import { loadKennisbankText } from '@/lib/kennisbank-server'
 import { fetchAllRows } from '@/lib/planning-paginate'
 import { gearContext } from '@/lib/gear/ai-context'
 
 export const maxDuration = 300
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 
 async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
   const chunks: Buffer[] = []
@@ -178,6 +179,8 @@ export async function POST(request: NextRequest) {
     return new Response('Ongeldige aanvraag.', { status: 400 })
   }
   if (!hasClientAccess(user, clientId)) return new Response('Geen toegang tot deze klant.', { status: 403 })
+  const off = await clientToolOff(clientId, 'expert')
+  if (off) return off
 
   const now   = new Date()
   const curY  = now.getFullYear()
@@ -215,36 +218,11 @@ export async function POST(request: NextRequest) {
   // onderwerpen, doelgroep — dus het staat vooraan in de prompt.
   let kennisbankBlock = '(Nog niet ingevuld voor deze klant.)'
   try {
-    // Via de admin-client: client_knowledge heeft alleen een policy voor de
-    // service role, dus de gebruikersclient leest er niets en de AI dacht dat
-    // de kennisbank leeg was. De toegang tot de klant is hierboven al
-    // gecontroleerd.
-    const { data: knowledge, error: knowledgeError } = await createAdminClient()
-      .from('client_knowledge')
-      .select('question_key, answer, title, sort_order')
-      .eq('client_id', clientId)
-    if (knowledgeError) {
-      console.error('Kennisbank lezen mislukt:', knowledgeError)
-      kennisbankBlock = '(De kennisbank kon niet geladen worden.)'
-    }
-    if (knowledge?.length) {
-      const answers: Record<string, string> = {}
-      const sections: { key: string; title: string; answer: string; sort_order: number }[] = []
-      for (const row of knowledge) {
-        if (row.question_key.startsWith('custom:')) {
-          sections.push({
-            key: row.question_key,
-            title: row.title ?? '',
-            answer: row.answer,
-            sort_order: row.sort_order ?? 0,
-          })
-        } else {
-          answers[row.question_key] = row.answer
-        }
-      }
-      kennisbankBlock = formatKennisbank(answers, sections) || kennisbankBlock
-    }
-  } catch { /* tabel bestaat nog niet */ }
+    kennisbankBlock = await loadKennisbankText(clientId) || kennisbankBlock
+  } catch (err) {
+    console.error('Kennisbank lezen mislukt:', err)
+    kennisbankBlock = '(De kennisbank kon niet geladen worden.)'
+  }
 
   // ── Build files context ────────────────────────────────────────────────────
   let docsBlock = ''

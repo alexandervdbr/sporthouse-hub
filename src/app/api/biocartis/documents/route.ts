@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 
 export async function GET(request: NextRequest) {
   const clientId = request.nextUrl.searchParams.get('clientId')
@@ -13,6 +14,8 @@ export async function GET(request: NextRequest) {
   if (!hasClientAccess(user, clientId)) {
     return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
   }
+  const off = await clientToolOff(clientId, 'biocartis')
+  if (off) return off
 
   const { data, error } = await supabase
     .from('biocartis_documents')
@@ -37,6 +40,8 @@ export async function DELETE(request: NextRequest) {
   if (!hasClientAccess(user, doc.client_id)) {
     return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
   }
+  const off = await clientToolOff(doc.client_id, 'biocartis')
+  if (off) return off
 
   const { error } = await supabase.from('biocartis_documents').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

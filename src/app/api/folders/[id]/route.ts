@@ -2,6 +2,7 @@ import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { renameDriveFolder, trashDriveFolder, moveFile, trashAndMoveFile, forgetCachedFolder } from '@/lib/drive-storage'
 import { resolveDriveFolderId } from '@/lib/client-files-drive'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 import { canManageFile } from '@/lib/files-access'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -36,6 +37,8 @@ export async function PATCH(
   const { data: existing } = await admin.from('file_folders').select('drive_folder_id, client_id').eq('id', id).single()
   if (!existing) return new Response('Not found', { status: 404 })
   if (!hasClientAccess(user, existing.client_id)) return new Response('Forbidden', { status: 403 })
+  const off = await clientToolOff(existing.client_id, 'files')
+  if (off) return off
 
   const { data, error } = await admin
     .from('file_folders')
@@ -79,6 +82,8 @@ export async function DELETE(
 
   if (!target) return new Response('Not found', { status: 404 })
   if (!hasClientAccess(user, target.client_id)) return new Response('Forbidden', { status: 403 })
+  const off = await clientToolOff(target.client_id, 'files')
+  if (off) return off
 
   // Relocate every file in this folder (and any nested subfolders about to be
   // cascade-deleted) up to the parent — including the actual Drive files,

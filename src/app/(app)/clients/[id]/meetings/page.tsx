@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Meeting } from '@/types/database'
 import MeetingList from '@/components/clients/MeetingList'
 import { Plus } from 'lucide-react'
-import { isAdminUser } from '@/lib/auth-permissions'
+import { hasOpenSection } from '@/lib/auth-permissions'
 
 interface Props {
   params: Promise<{ id: string }>
@@ -23,11 +23,7 @@ export default async function ClientMeetingsPage({ params }: Props) {
   if (!client) notFound()
   await requireClientTool(supabase, client, 'meetings')
 
-  const isAdmin  = isAdminUser(user)
-  const permsObj = user?.app_metadata?.permissions ?? null
-  const sections: string[] = permsObj?.sections ?? []
-  const canAccess = isAdmin || permsObj === null || sections.includes('vergaderingen')
-  if (!canAccess) redirect(`/clients/${id}`)
+  if (!hasOpenSection(user, 'vergaderingen')) redirect(`/clients/${id}`)
 
   const { data: meetings } = await supabase
     .from('meetings')

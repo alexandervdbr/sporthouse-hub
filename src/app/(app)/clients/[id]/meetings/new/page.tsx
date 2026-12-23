@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import MeetingRecorder from '@/components/clients/MeetingRecorder'
 import { ArrowLeft } from 'lucide-react'
-import { isAdminUser } from '@/lib/auth-permissions'
+import { hasOpenSection } from '@/lib/auth-permissions'
 
 interface Props {
   params: Promise<{ id: string }>
@@ -22,11 +22,7 @@ export default async function NewMeetingPage({ params }: Props) {
   if (!client) notFound()
   await requireClientTool(supabase, client, 'meetings')
 
-  const isAdmin  = isAdminUser(user)
-  const permsObj = user?.app_metadata?.permissions ?? null
-  const sections: string[] = permsObj?.sections ?? []
-  const canAccess = isAdmin || permsObj === null || sections.includes('vergaderingen')
-  if (!canAccess) redirect(`/clients/${id}`)
+  if (!hasOpenSection(user, 'vergaderingen')) redirect(`/clients/${id}`)
 
   return (
     <div className="h-full overflow-y-auto">

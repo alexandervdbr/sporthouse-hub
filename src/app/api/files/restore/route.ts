@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { restoreFile } from '@/lib/drive-storage'
 import { hasClientAccess } from '@/lib/auth-permissions'
+import { clientToolOff } from '@/lib/client-tools-server'
 import { canManageFile } from '@/lib/files-access'
 
 function adminClient() {
@@ -34,6 +35,8 @@ export async function POST(request: NextRequest) {
   if (!hasClientAccess(user, file.client_id)) {
     return NextResponse.json({ error: 'Geen toegang tot deze klant.' }, { status: 403 })
   }
+  const off = await clientToolOff(file.client_id, 'files')
+  if (off) return off
 
   if (!canManageFile(user, file.uploaded_by)) {
     return NextResponse.json({ error: 'Geen toegang.' }, { status: 403 })
