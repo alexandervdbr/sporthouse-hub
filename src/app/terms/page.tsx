@@ -24,14 +24,14 @@ export default function TermsPage() {
         <p>
           These terms apply to your use of {LEGAL.appName}, the internal platform operated by{' '}
           <Fill value={LEGAL.legalEntity} missing="legal entity name" /> (&quot;{LEGAL.operator}&quot;, &quot;we&quot;).
-          By signing in, you agree to them. If you work for {LEGAL.operator} as an employee or freelancer, these terms
-          add to your employment or service agreement. Where the two conflict, your agreement takes precedence.
+          By signing in, you agree to them. These terms add to your employment or other agreement
+          with {LEGAL.operator}. Where the two conflict, your agreement takes precedence.
         </p>
       }
     >
       <LegalSection id="service" title="1. The service">
         <p>
-          {LEGAL.appName} is an internal work platform for {LEGAL.operator} staff and freelancers. It is used to manage
+          {LEGAL.appName} is an internal work platform for {LEGAL.operator} staff. It is used to manage
           clients, projects, files, planning, equipment and related work. It is not offered to the public.
         </p>
       </LegalSection>
@@ -61,7 +61,7 @@ export default function TermsPage() {
       <LegalSection id="content" title="4. Content and confidentiality">
         <p>
           Content you add to {LEGAL.appName} in the course of your work, and the rights to it, are governed by your
-          employment or service agreement with {LEGAL.operator}. Information about {LEGAL.operator}&apos;s clients and
+          employment or other agreement with {LEGAL.operator}. Information about {LEGAL.operator}&apos;s clients and
           projects is confidential. When you create a share link, anyone with the link can open what it points to. Only
           share what you are allowed to share, and only with the people who need it.
         </p>

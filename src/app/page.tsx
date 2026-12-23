@@ -14,7 +14,7 @@ import { LEGAL } from '@/lib/legal'
 export const metadata: Metadata = {
   title: 'Sporthouse Hub — the internal platform of SporthouseGroup',
   description:
-    'Sporthouse Hub is the internal workspace where SporthouseGroup staff and freelancers manage clients, projects, files, planning and equipment. Sign in with Google.',
+    'Sporthouse Hub is the internal workspace where SporthouseGroup staff manage clients, projects, files, planning and equipment. Sign in with Google.',
   robots: { index: true, follow: true },
   alternates: { canonical: '/' },
   openGraph: {
@@ -29,7 +29,7 @@ const FEATURES = [
   { icon: FolderOpen,   title: 'Files',               text: 'Project files stored in the company Google Drive, shared with a link when needed.' },
   { icon: CalendarDays, title: 'Planning',            text: 'Shoots, events and staffing planned together, with personal schedules for the team.' },
   { icon: Package,      title: 'Equipment',           text: 'Book equipment, with pick-up and return times and calendar invites.' },
-  { icon: Users,        title: 'Team & freelancers',  text: 'A dedicated portal where freelancers see the work assigned to them.' },
+  { icon: Users,        title: 'Freelancers',         text: 'An overview of the freelancers we work with: contact details, disciplines and past projects.' },
   ...(VERGADERINGEN_ENABLED
     ? [{ icon: Mic, title: 'Meeting notes', text: 'Record meetings and turn the transcript into a structured summary.' }]
     : []),
@@ -46,7 +46,7 @@ export default function HomePage() {
             {LEGAL.appName}
           </h1>
           <p className="mt-4 text-lg text-zinc-400 leading-relaxed">
-            The internal platform of {LEGAL.operator}. Our staff and freelancers use it to manage
+            The internal platform of {LEGAL.operator}. Our staff use it to manage
             clients, projects, files, planning and equipment — together, in one place.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">

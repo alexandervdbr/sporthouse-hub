@@ -11,7 +11,9 @@
 //
 // JURIDISCH NAKIJKEN — door SporthouseGroup gekozen, niet door een jurist
 // getoetst: legalBasis, transferSafeguards, contentRetention, governingLaw, en
-// de verklaring over de Limited Use-vereisten van Google op /privacy.
+// de verklaring over de Limited Use-vereisten van Google op /privacy, en de
+// passages over freelancers daar (23 december 2026: geen portaal of account meer,
+// wel een intern overzicht met hun gegevens).
 
 export const LEGAL = {
   appName: 'Sporthouse Hub',
@@ -50,6 +52,6 @@ export const LEGAL = {
   /** Contactadres voor privacyvragen en verwijderverzoeken. */
   contactEmail: 'weare@sporthousegroup.com',
 
-  privacyLastUpdated: '10 November 2026',
-  termsLastUpdated: '10 November 2026',
+  privacyLastUpdated: '23 December 2026',
+  termsLastUpdated: '23 December 2026',
 } as const

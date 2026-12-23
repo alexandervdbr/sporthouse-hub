@@ -25,15 +25,15 @@ export default function PrivacyPolicyPage() {
       intro={
         <p>
           This policy explains what personal data {LEGAL.appName} collects, why, how it is stored and shared,
-          and which rights you have. It applies to everyone who uses {LEGAL.appName}: {LEGAL.operator} staff,
-          freelancers, and people who open a link shared from the platform.
+          and which rights you have. It applies to {LEGAL.operator} staff who use {LEGAL.appName}, to people
+          who open a link shared from the platform, and to freelancers whose details we keep in it.
         </p>
       }
     >
       <LegalSection id="who-we-are" title="1. Who we are">
         <p>
-          {LEGAL.appName} is an internal tool built and operated by {LEGAL.operator} for its own staff and
-          freelancers. It is not a public consumer product: there is no public sign-up, and accounts are created
+          {LEGAL.appName} is an internal tool built and operated by {LEGAL.operator} for its own staff.
+          It is not a public consumer product: there is no public sign-up, and accounts are created
           by an administrator.
         </p>
         <p>The controller of your personal data is:</p>
@@ -49,12 +49,15 @@ export default function PrivacyPolicyPage() {
         <p><strong>Account data from Google Sign-In.</strong> You sign in with your Google account. Google then
           shares with us your name, email address, profile picture and Google account identifier. We request only
           the basic <code>openid</code>, <code>email</code> and <code>profile</code> scopes.</p>
-        <p><strong>Account settings set by an administrator.</strong> Your role and permissions in the platform,
-          whether you are staff or a freelancer, and, for temporary accounts, the date the account expires.</p>
+        <p><strong>Account settings set by an administrator.</strong> Your role and permissions in the platform
+          and, for temporary accounts, the date the account expires.</p>
         <p><strong>Content you create for your work.</strong> Depending on which parts of the platform you use, this
           includes client and project records, uploaded files, planning and schedules, equipment bookings, pool car
           reservations and damage reports, chat messages, meeting transcripts and summaries, and saved content
           references (see section 10 on Instagram).</p>
+        <p><strong>Details of freelancers we work with.</strong> Freelancers do not have an account. Our staff keep an
+          overview with their name, email address, phone number, disciplines, rate, portfolio links and status, our
+          notes and rating, and the projects we did together, including a score and notes per project.</p>
         <p><strong>Technical data.</strong> Cookies that keep you signed in (set by our authentication provider,
           Supabase), a push notification subscription if you choose to turn notifications on, and the request logs
           our hosting providers keep to run and secure the service.</p>
@@ -94,6 +97,7 @@ export default function PrivacyPolicyPage() {
           <li>to sign you in and keep your account secure;</li>
           <li>to give you the access that matches your role;</li>
           <li>to let you and your colleagues do your work: manage clients, projects, files, planning and equipment;</li>
+          <li>to find and contact freelancers, and to organise our work with them;</li>
           <li>to send you service messages, such as booking confirmations, reminders and notifications you turned on;</li>
           <li>to keep the platform running, fix errors and prevent misuse.</li>
         </ul>
@@ -127,7 +131,8 @@ export default function PrivacyPolicyPage() {
       <LegalSection id="sharing" title="6. Who can see your data">
         <p>
           Only signed-in {LEGAL.appName} users can see data in the platform, and what each user can see depends on
-          the role an administrator gave them. Freelancers only see their own portal. A user can create a share link
+          the role an administrator gave them. The freelancer overview is only
+          visible to staff whose role includes it; staff who book equipment can also select a freelancer from a list. A user can create a share link
           for a specific file or folder; anyone with that link can then open it without an account.
         </p>
         <p>We never sell personal data. We may disclose data if the law requires it.</p>
@@ -203,8 +208,9 @@ export default function PrivacyPolicyPage() {
 
       <LegalSection id="deletion" title="12. Deleting your data">
         <p>
-          To have your account and personal data deleted, email {mail} from the address you sign in with. We then
-          delete your account, including the name, email address and profile picture we received from Google,
+          To have your account and personal data deleted, email {mail} from the address you sign in with. If you
+          are a freelancer without an account, email us from the address we have on file for you. We then delete your
+          account, if you have one, including the name, email address and profile picture we received from Google,
           and the personal data linked to it. Work content that belongs to {LEGAL.operator}&apos;s client projects
           may be kept where we need it for those projects or are legally required to keep it.
         </p>
