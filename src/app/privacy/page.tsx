@@ -49,9 +49,8 @@ export default function PrivacyPolicyPage() {
         <p><strong>Account data from Google Sign-In.</strong> Most people sign in with their Google account. Google then
           shares with us your name, email address, profile picture and Google account identifier. We request only
           the basic <code>openid</code>, <code>email</code> and <code>profile</code> scopes.</p>
-        <p><strong>Account data for sign-in with a code.</strong> People without a Google account, such as interns, can
-          be allowed to sign in with a one-time code that we email to them. For those accounts we store the email
-          address and name an administrator entered.</p>
+        <p><strong>Account data for sign-in with a code.</strong> Some accounts sign in with a one-time code sent by
+          email instead. For those accounts we store your name and email address.</p>
         <p><strong>Account settings set by an administrator.</strong> Your role and permissions in the platform
           and, for temporary accounts, the date the account expires.</p>
         <p><strong>Content you create for your work.</strong> Depending on which parts of the platform you use, this
@@ -113,13 +112,10 @@ export default function PrivacyPolicyPage() {
             <Fill value={LEGAL.databaseRegion} missing="Supabase project region" />.</li>
           <li><strong>Vercel</strong>: hosting of the web application.</li>
           <li><strong>Google</strong>: Google Sign-In; Google Workspace for file storage, email and calendar
-            invitations; Google Apps Script for sending emails, including sign-in codes.</li>
+            invitations.</li>
           <li><strong>Anthropic</strong>: processing by our AI tools. When you use one, we send it what you enter and
-            the information the tool needs. For drafting copy, finding quotes in a transcript or labelling a saved
-            content reference, that is your text and what we recorded about the client. When you ask our client
-            assistant a question, it also includes the names of that client&apos;s files, the text of its documents,
-            and the staff planning and equipment bookings for this month and the next, including the names of
-            colleagues. We do not send it the data we receive from your Google account.</li>
+            the work information the tool needs to answer. Depending on the tool, that can include client information
+            and documents, and planning and equipment bookings with the names of colleagues. We do not send it the data we receive from your Google account.</li>
           <li><strong>Asana</strong>: creating tasks for content planning. We send the task details and use colleagues&apos;
             email addresses to assign the task to the right person.</li>
           <li><strong>Meta (Instagram oEmbed)</strong>: retrieving the public preview of an Instagram post you save
@@ -146,7 +142,7 @@ export default function PrivacyPolicyPage() {
       <LegalSection id="retention" title="7. How long we keep data">
         <ul>
           <li><strong>Accounts</strong> exist until an administrator removes them. Accounts with an expiry date are
-            deleted automatically on that date (checked daily).</li>
+            deleted automatically after that date.</li>
           <li><strong>Deleted files</strong> stay in the platform&apos;s trash for 30 days and are then
             permanently removed.</li>
           <li><Fill value={LEGAL.contentRetention} missing="retention period for other content and backups" /></li>

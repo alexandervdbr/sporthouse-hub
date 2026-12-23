@@ -11,8 +11,7 @@
 //
 // JURIDISCH NAKIJKEN — door SporthouseGroup gekozen, niet door een jurist
 // getoetst: legalBasis, transferSafeguards, contentRetention, governingLaw, en
-// de verklaring over de Limited Use-vereisten van Google op /privacy, en wat daar
-// staat over de AI-tools, Asana en inloggen met een code (23 december 2026).
+// de tekst op /privacy.
 
 export const LEGAL = {
   appName: 'Sporthouse Hub',
@@ -38,8 +37,7 @@ export const LEGAL = {
   legalBasis:
     "We process this data on the basis of SporthouseGroup's legitimate interest in organising its work and collaborating with its staff (Article 6(1)(f) GDPR)." as string | null,
 
-  // JURIDISCH NAKIJKEN. Bewust neutraal: er is (nog) niet bevestigd welke
-  // verwerkersovereenkomsten en doorgiftemechanismen er per dienst gelden.
+  // JURIDISCH NAKIJKEN. Bewust algemeen gehouden.
   transferSafeguards:
     'Some of these providers may process data outside the European Economic Area. Contact us for information on the safeguards in place.' as string | null,
 
