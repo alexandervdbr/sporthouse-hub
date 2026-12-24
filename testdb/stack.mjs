@@ -34,14 +34,19 @@ const DATA_COPIES = new Map([
 ])
 
 // 0028 legt de tabellen vast waar 0001 e.v. op verder bouwen, dus die gaat
-// eerst. De postlude hoort bij de stand na 0063.
+// eerst.
 const BASELINE = '0028_baseline_undocumented_tables.sql'
-const LAST_BEFORE_POSTLUDE = '0063_drive_storingen.sql'
+
+// Wat op de echte database buiten de migraties om gebeurde, en na welke migratie.
+const EXTRA_AFTER = new Map([
+  ['0063_drive_storingen.sql', 'sql/postlude.sql'],
+  ['0100_freelancers_opruimen.sql', 'sql/na-0100.sql'],
+])
 
 export function buildOrder() {
   const dir = join(root, 'supabase/migrations')
   const all = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
-  for (const f of [BASELINE, LAST_BEFORE_POSTLUDE, ...DATA_COPIES.keys()]) {
+  for (const f of [BASELINE, ...EXTRA_AFTER.keys(), ...DATA_COPIES.keys()]) {
     if (!all.includes(f)) throw new Error(`Migratie ${f} ontbreekt; pas testdb/stack.mjs aan.`)
   }
   const files = [join(here, 'sql/prelude.sql'), join(root, 'supabase/schema.sql'), join(dir, BASELINE)]
@@ -52,7 +57,7 @@ export function buildOrder() {
     } else if (f !== BASELINE) {
       files.push(join(dir, f))
     }
-    if (f === LAST_BEFORE_POSTLUDE) files.push(join(here, 'sql/postlude.sql'))
+    if (EXTRA_AFTER.has(f)) files.push(join(here, EXTRA_AFTER.get(f)))
   }
   return files
 }
@@ -128,8 +133,11 @@ async function build() {
   console.log(`  API       ${apiUrl}\n  Database  ${dbUrl}`)
 }
 
+// Alleen bij rechtstreeks uitvoeren: vergelijk.mjs importeert dit bestand.
 const command = process.argv[2]
-if (command === 'reset') {
+if (import.meta.main === false) {
+  // niets te doen
+} else if (command === 'reset') {
   if (isRunning()) stop()
   await start()
   await build()
