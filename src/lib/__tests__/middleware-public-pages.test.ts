@@ -6,9 +6,12 @@ import { NextRequest } from 'next/server'
 // while everything else keeps sending them to /login, and signed-in users keep
 // landing where they always did.
 
+// sessionUser: wat het token zegt. sessionExists: of Supabase de sessie nog kent.
 let sessionUser: unknown = null
+let sessionExists = true
+const getUser = vi.fn(async () => ({ data: { user: sessionExists ? sessionUser : null } }))
 vi.mock('@/lib/supabase/claims', () => ({ getSessionUser: async () => sessionUser }))
-vi.mock('@supabase/ssr', () => ({ createServerClient: () => ({}) }))
+vi.mock('@supabase/ssr', () => ({ createServerClient: () => ({ auth: { getUser } }) }))
 
 const { updateSession } = await import('@/lib/supabase/middleware')
 const { config } = await import('@/middleware')
@@ -28,7 +31,7 @@ async function visit(path: string) {
 }
 
 describe('middleware: public pages and redirects', () => {
-  beforeEach(() => { sessionUser = null })
+  beforeEach(() => { sessionUser = null; sessionExists = true; getUser.mockClear() })
 
   it.each(['/', '/privacy', '/terms', '/login', '/auth/callback', VERIFICATION])('anonymous visitor can open %s', async (path) => {
     expect(await visit(path)).toEqual({ status: 200, to: null })
@@ -45,6 +48,20 @@ describe('middleware: public pages and redirects', () => {
   it.each(['/', '/login'])('signed-in staff on %s goes to /dashboard', async (path) => {
     sessionUser = staff
     expect(await visit(path)).toEqual({ status: 307, to: '/dashboard' })
+  })
+
+  // Anders stuurt de app je naar /login en de middleware je meteen terug, zonder einde.
+  it.each(['/', '/login'])('a valid token whose session is gone stays on %s', async (path) => {
+    sessionUser = staff
+    sessionExists = false
+    expect(await visit(path)).toEqual({ status: 200, to: null })
+  })
+
+  it('asks the Auth server only on / and /login', async () => {
+    sessionUser = staff
+    await visit('/dashboard')
+    await visit('/api/clients')
+    expect(getUser).not.toHaveBeenCalled()
   })
 
   it.each(['/dashboard', '/privacy', '/terms'])('signed-in staff can open %s', async (path) => {

@@ -194,7 +194,8 @@ export default function Sidebar({ clients, isAdmin: realIsAdmin, permissions: re
     // person could otherwise read last month's roster straight out of the
     // browser without logging in.
     clearPlanningCache()
-    const { error } = await supabase.auth.signOut()
+    // 'local' = alleen dit toestel. De standaard beëindigt je sessies overal.
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
     if (error) {
       // De sessie bestaat dan nog: /login zou je gewoon terugsturen.
       console.error('Uitloggen mislukt:', error)
