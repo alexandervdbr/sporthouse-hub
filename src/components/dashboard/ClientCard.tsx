@@ -3,6 +3,7 @@ import Image from 'next/image'
 import { Client } from '@/types/database'
 import { ArrowRight } from 'lucide-react'
 import { getLogo } from '@/lib/logos'
+import LinkPending from '@/components/shared/LinkPending'
 
 // Lives in its own file (no server-only imports) so it can be shared by the
 // dashboard's Server Component sections and DashboardFavorites (a Client
@@ -64,10 +65,12 @@ export function ClientCard({ client }: { client: ClientWithDocs }) {
         {client.name}
       </span>
 
-      <ArrowRight
-        size={12}
-        className="text-zinc-700 group-hover:text-zinc-400 group-hover:translate-x-0.5 transition-all flex-shrink-0 relative"
-      />
+      <LinkPending size={12} className="relative">
+        <ArrowRight
+          size={12}
+          className="text-zinc-700 group-hover:text-zinc-400 group-hover:translate-x-0.5 transition-all flex-shrink-0 relative"
+        />
+      </LinkPending>
     </Link>
   )
 }

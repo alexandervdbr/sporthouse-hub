@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Search, Users, FileText, Mic, BookOpen, KanbanSquare, X } from 'lucide-react'
+import { Search, Users, FileText, Mic, BookOpen, KanbanSquare, Loader2, X } from 'lucide-react'
 
 interface SearchResults {
   clients:   { id: string; name: string; description: string | null; color: string | null; category: string }[]
@@ -84,6 +84,8 @@ export default function SearchModal() {
   const inputRef = useRef<HTMLInputElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const router = useRouter()
+  const [navigating, startNavigation] = useTransition()
+  const [pendingId, setPendingId] = useState<string | null>(null)
 
   // Cmd+K / Ctrl+K
   useEffect(() => {
@@ -136,9 +138,14 @@ export default function SearchModal() {
     search(e.target.value)
   }
 
-  function navigate(href: string) {
-    setOpen(false)
-    router.push(href)
+  // In één transitie: het venster sluit pas samen met de paginawissel, en tot
+  // dan draait het icoon van het gekozen resultaat.
+  function navigate(result: FlatResult) {
+    setPendingId(result.id)
+    startNavigation(() => {
+      router.push(result.href)
+      setOpen(false)
+    })
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -151,7 +158,7 @@ export default function SearchModal() {
       setActiveIdx(i => Math.max(i - 1, 0))
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      if (results[activeIdx]) navigate(results[activeIdx].href)
+      if (results[activeIdx]) navigate(results[activeIdx])
     }
   }
 
@@ -201,13 +208,15 @@ export default function SearchModal() {
                       : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-sh-grey'
                   }`}
                   onMouseEnter={() => setActiveIdx(i)}
-                  onClick={() => navigate(r.href)}
+                  onClick={() => navigate(r)}
                 >
                   <span
                     className="flex-shrink-0 w-6 h-6 rounded-md flex items-center justify-center"
                     style={{ backgroundColor: r.color ? `${r.color}22` : '#27272a', color: r.color ?? '#71717a' }}
                   >
-                    {r.icon}
+                    {navigating && pendingId === r.id
+                      ? <Loader2 size={14} role="img" aria-label="Laden" className="animate-spin" />
+                      : r.icon}
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm truncate">{r.label}</span>

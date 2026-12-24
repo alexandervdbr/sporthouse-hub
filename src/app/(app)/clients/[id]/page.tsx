@@ -7,6 +7,7 @@ import { getAvailableTools } from '@/lib/client-tools'
 import ToolFavoriteToggle from '@/components/clients/ToolFavoriteToggle'
 import ManageClientToolsButton from '@/components/clients/ManageClientToolsButton'
 import { loadToolOverrides } from '@/lib/client-tools-server'
+import LinkPending from '@/components/shared/LinkPending'
 
 interface Props {
   params: Promise<{ id: string }>
@@ -82,10 +83,12 @@ export default async function ClientToolsPage({ params }: Props) {
                   </div>
                   <div className="flex items-center gap-1.5 mt-1">
                     <ToolFavoriteToggle clientId={id} tool={tool.id} label={tool.label} />
-                    <ArrowRight
-                      size={14}
-                      className="text-zinc-600 group-hover:text-zinc-400 group-hover:translate-x-0.5 transition-all"
-                    />
+                    <LinkPending size={14}>
+                      <ArrowRight
+                        size={14}
+                        className="text-zinc-600 group-hover:text-zinc-400 group-hover:translate-x-0.5 transition-all"
+                      />
+                    </LinkPending>
                   </div>
                 </div>
                 <div>

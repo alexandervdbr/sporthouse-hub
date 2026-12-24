@@ -6,6 +6,7 @@ import { useFavorites } from '@/contexts/FavoritesContext'
 import { getAvailableTools, type ToolPermissions, type ToolOverrides } from '@/lib/client-tools'
 import ToolFavoriteToggle from '@/components/clients/ToolFavoriteToggle'
 import { ClientCard, type ClientWithDocs } from '@/components/dashboard/ClientCard'
+import LinkPending from '@/components/shared/LinkPending'
 
 function FavoriteToolCard({ client, toolId, overrides, ...perms }: { client: ClientWithDocs; toolId: string; overrides: ToolOverrides } & ToolPermissions) {
   const tool = getAvailableTools(client, perms, overrides).find(t => t.id === toolId)
@@ -38,7 +39,9 @@ function FavoriteToolCard({ client, toolId, overrides, ...perms }: { client: Cli
 
       <div className="flex items-center gap-1.5 flex-shrink-0">
         <ToolFavoriteToggle clientId={client.id} tool={tool.id} label={tool.label} />
-        <ArrowRight size={12} className="text-zinc-700 group-hover:text-zinc-400 group-hover:translate-x-0.5 transition-all" />
+        <LinkPending size={12}>
+          <ArrowRight size={12} className="text-zinc-700 group-hover:text-zinc-400 group-hover:translate-x-0.5 transition-all" />
+        </LinkPending>
       </div>
     </Link>
   )
