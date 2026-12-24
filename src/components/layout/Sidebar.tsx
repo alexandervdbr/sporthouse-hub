@@ -7,11 +7,12 @@ import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
 import { Client } from '@/types/database'
 import { PROJECTKALENDER_ENABLED, CHAT_ENABLED, PROJECTEN_ENABLED } from '@/lib/features'
-import { LayoutDashboard, KanbanSquare, CalendarDays, CalendarRange, Users, LogOut, Camera, UserCheck, MessageSquare, ShieldCheck, Lock, Layers, X, Star, Bookmark, Wrench, Car } from 'lucide-react'
+import { LayoutDashboard, KanbanSquare, CalendarDays, CalendarRange, Users, LogOut, Camera, UserCheck, MessageSquare, ShieldCheck, Lock, Layers, X, Star, Bookmark, Wrench, Car, Loader2 } from 'lucide-react'
 import { useSidebar } from '@/contexts/SidebarContext'
 import { useFavorites } from '@/contexts/FavoritesContext'
 import { cn } from '@/lib/utils'
 import { getLogo } from '@/lib/logos'
+import LinkPending from '@/components/shared/LinkPending'
 import { usePreview } from '@/lib/preview-context'
 import { withImpliedSections } from '@/lib/auth-permissions'
 import { clearPlanningCache } from '@/lib/planning-cache'
@@ -85,21 +86,25 @@ function NavGroup({ title, clients, pathname, collapsed, icon: Icon }: {
 
             {/* Content */}
             <span className="relative flex items-center gap-2.5 min-w-0">
-              {logo ? (
-                <Image
-                  src={logo}
-                  alt={client.name}
-                  width={16}
-                  height={16}
-                  className="rounded object-cover flex-shrink-0"
-                  style={{ width: 16, height: 16 }}
-                />
-              ) : (
-                <span
-                  className="w-1.5 h-1.5 rounded-full flex-shrink-0 ml-0.5 transition-all duration-150"
-                  style={{ backgroundColor: isActive ? (client.color || '#3A913F') : '#52525b' }}
-                />
-              )}
+              {/* Zonder logo staat er een bolletje van 6px: de negatieve marge
+                  geeft de spinner dezelfde breedte, zodat de naam niet verspringt. */}
+              <LinkPending size={logo ? 16 : 12} className={logo ? '' : '-ml-px -mr-[3px]'}>
+                {logo ? (
+                  <Image
+                    src={logo}
+                    alt={client.name}
+                    width={16}
+                    height={16}
+                    className="rounded object-cover flex-shrink-0"
+                    style={{ width: 16, height: 16 }}
+                  />
+                ) : (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full flex-shrink-0 ml-0.5 transition-all duration-150"
+                    style={{ backgroundColor: isActive ? (client.color || '#3A913F') : '#52525b' }}
+                  />
+                )}
+              </LinkPending>
               {!collapsed && <span className="truncate">{client.name}</span>}
             </span>
           </Link>
@@ -125,6 +130,7 @@ export default function Sidebar({ clients, isAdmin: realIsAdmin, permissions: re
   const { preview } = usePreview()
   const { status: toolStatus, seesDevVersion } = useToolStatus()
   const [unreadChat,  setUnreadChat]  = useState(0)
+  const [loggingOut,  setLoggingOut]  = useState(false)
   const userEmailRef = React.useRef<string | null>(null)
   // Read inside the unread-chat subscription below instead of putting
   // pathname in its dependency array — otherwise every navigation anywhere
@@ -182,12 +188,21 @@ export default function Sidebar({ clients, isAdmin: realIsAdmin, permissions: re
   }
 
   async function handleLogout() {
+    setLoggingOut(true)
     // The planning keeps a copy of the months you've looked at in
     // localStorage, which outlives a session. On a shared laptop the next
     // person could otherwise read last month's roster straight out of the
     // browser without logging in.
     clearPlanningCache()
-    await supabase.auth.signOut()
+    const { error } = await supabase.auth.signOut()
+    if (error) {
+      // De sessie bestaat dan nog: /login zou je gewoon terugsturen.
+      console.error('Uitloggen mislukt:', error)
+      setLoggingOut(false)
+      alert('Uitloggen mislukt. Controleer je verbinding en probeer opnieuw.')
+      return
+    }
+    // loggingOut blijft aan tot de loginpagina er staat.
     router.push('/login')
     router.refresh()
   }
@@ -274,6 +289,7 @@ export default function Sidebar({ clients, isAdmin: realIsAdmin, permissions: re
             style={{ filter: 'invert(1)' }}
             priority
           />
+          <LinkPending size={12} className="absolute -right-4 top-1/2 -mt-1.5" />
         </Link>
       </div>
 
@@ -322,7 +338,9 @@ export default function Sidebar({ clients, isAdmin: realIsAdmin, permissions: re
                   isActive ? 'bg-zinc-800/70' : 'bg-transparent group-hover:bg-zinc-800/40'
                 )} />
                 <span className="relative flex items-center gap-2.5">
-                  <Icon size={15} className="flex-shrink-0" />
+                  <LinkPending size={15}>
+                    <Icon size={15} className="flex-shrink-0" />
+                  </LinkPending>
                   {!collapsed && <span>{label}</span>}
                   {(() => {
                     // Dev-modus (src/lib/tool-status.ts): admins zien "DEV",
@@ -407,14 +425,18 @@ export default function Sidebar({ clients, isAdmin: realIsAdmin, permissions: re
       <div className="p-3 space-y-0.5" style={{ borderTop: '1px solid rgba(255,255,255,0.09)' }}>
         <button
           onClick={handleLogout}
+          disabled={loggingOut}
+          aria-label={loggingOut ? 'Uitloggen…' : 'Uitloggen'}
           title={collapsed ? 'Uitloggen' : undefined}
           className={cn(
-            'w-full flex items-center gap-2.5 py-2 rounded-lg text-sm text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/40 transition-all duration-150',
+            'w-full flex items-center gap-2.5 py-2 rounded-lg text-sm text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/40 transition-all duration-150 disabled:pointer-events-none disabled:text-zinc-300',
             collapsed ? 'justify-center px-0' : 'px-3'
           )}
         >
-          <LogOut size={14} className="flex-shrink-0" />
-          {!collapsed && <span>Uitloggen</span>}
+          {loggingOut
+            ? <Loader2 size={14} className="flex-shrink-0 animate-spin" />
+            : <LogOut size={14} className="flex-shrink-0" />}
+          {!collapsed && <span>{loggingOut ? 'Uitloggen…' : 'Uitloggen'}</span>}
         </button>
       </div>
     </aside>

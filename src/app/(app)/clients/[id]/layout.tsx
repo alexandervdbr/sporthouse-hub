@@ -7,6 +7,7 @@ import { isAdminUser } from '@/lib/auth-permissions'
 import { getLogo } from '@/lib/logos'
 import FavoriteToggle from '@/components/clients/FavoriteToggle'
 import KennisbankButton from '@/components/clients/KennisbankButton'
+import LinkPending from '@/components/shared/LinkPending'
 
 interface Props {
   children: React.ReactNode
@@ -78,6 +79,7 @@ export default async function ClientLayout({ children, params }: Props) {
                 <span className="hidden sm:inline text-xs px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 border border-zinc-700 flex-shrink-0">
                   {categoryLabel[c.category] || c.category}
                 </span>
+                <LinkPending size={14} />
               </div>
               {c.description && (
                 <p className="text-sm text-zinc-500 mt-0.5 leading-relaxed truncate">{c.description}</p>
