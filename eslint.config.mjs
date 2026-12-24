@@ -2,6 +2,8 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals'
 import nextTypescript from 'eslint-config-next/typescript'
 
 const eslintConfig = [
+  // Aparte werkmappen van andere taken: die lint je in hun eigen map.
+  { ignores: ['.claude/worktrees/**'] },
   ...nextCoreWebVitals,
   ...nextTypescript,
   {

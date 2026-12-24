@@ -43,3 +43,6 @@ next-env.d.ts
 # Bronbestanden van de kennisbank-import: klantinfo, hoort niet in git
 kennisbanken/
 __pycache__/
+
+# Worktrees van Claude Code: aparte werkmappen, een per taak
+.claude/worktrees/

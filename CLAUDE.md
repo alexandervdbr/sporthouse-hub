@@ -7,20 +7,27 @@ Nooit rechtstreeks committen of pushen naar `main`.
 
 ### Dagelijkse werkwijze
 
-1. Begin altijd met de laatste versie van main:
+Elke taak krijgt een eigen worktree: een aparte map met een eigen branch. Zo
+kunnen meerdere sessies tegelijk werken zonder elkaars branch te wisselen.
+
+1. Start een taak vanuit de hoofdmap:
    ```bash
-   git checkout main
-   git pull
+   claude -w naam-van-taak
+   ```
+   De map komt in `.claude/worktrees/`. `.env.local` gaat automatisch mee
+   (zie `.worktreeinclude`).
+
+2. Installeer de packages en geef de branch een naam volgens de tabel hieronder:
+   ```bash
+   npm ci
+   git branch -m feature/naam-van-taak
    ```
 
-2. Maak een nieuwe branch aan per taak:
+3. Commit regelmatig zodra iets werkend is. Voeg bestanden bij naam toe, nooit
+   met `git add .` of `git add -A`: er kunnen lokale bestanden staan die niet
+   in Git horen.
    ```bash
-   git checkout -b feature/naam-van-taak
-   ```
-
-3. Commit regelmatig zodra iets werkend is:
-   ```bash
-   git add .
+   git add src/pad/naar/bestand.ts
    git commit -m "Korte beschrijving van wat je deed"
    ```
 
@@ -34,12 +41,29 @@ Nooit rechtstreeks committen of pushen naar `main`.
 
 6. Merge naar main → Vercel deployt automatisch.
 
-7. Ruim de branch op na merge:
+7. Ruim na de merge alleen je eigen worktree en branch op. Kijk eerst met
+   `git status` of er niets meer in staat. Vanuit de hoofdmap:
    ```bash
-   git checkout main
-   git pull
+   git worktree remove .claude/worktrees/naam-van-taak
    git branch -d feature/naam-van-taak
+   git pull --ff-only   # alleen als de hoofdmap op main staat
    ```
+
+Gebruik in een worktree nooit `git checkout main`: dat mislukt zolang de
+hoofdmap op `main` staat. Wissel ook nooit de branch van de hoofdmap als daar
+een andere sessie in werkt.
+
+### Migraties
+
+Geef een nieuwe migratie een tijdstempel in plaats van een volgnummer:
+
+```bash
+date +%Y%m%d%H%M%S   # → supabase/migrations/20261224153000_korte_naam.sql
+```
+
+Volgnummers botsten toen meerdere branches tegelijk hetzelfde nummer namen.
+Hernoem de bestaande bestanden (`0001` t.e.m. `0113`) niet; een tijdstempel
+sorteert er vanzelf achter.
 
 ### Branch naamgeving
 
@@ -62,10 +86,10 @@ Schrijf korte, beschrijvende messages in de gebiedende wijs of tegenwoordige tij
 
 Als GitHub een conflict meldt bij je PR:
 ```bash
-git checkout feature/jouw-branch
+# in de worktree van je branch
 git pull origin main        # haal de laatste main binnen
 # los conflicten op in je editor
-git add .
+git add pad/naar/opgelost-bestand.ts
 git commit -m "Los merge conflict op"
 git push
 ```
@@ -74,7 +98,7 @@ git push
 
 ## Richtlijnen voor Claude Code
 
-- Herinner me eraan een nieuwe branch aan te maken als ik wijzigingen maak zonder actieve feature branch
+- Herinner me eraan een nieuwe worktree en branch aan te maken als ik wijzigingen maak zonder actieve feature branch
 - Stel voor te committen wanneer een afgeronde stap klaar lijkt
 - Waarschuw me als ik op `main` sta en iets wil aanpassen
 - Gebruik duidelijke commit messages op basis van wat er net gedaan is
