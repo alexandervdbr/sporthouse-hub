@@ -1,6 +1,7 @@
 // Start, bouwt en stopt de lokale testdatabase van deze map (zie README.md).
 //
 //   npm run testdb:reset   database leegmaken en volledig opnieuw bouwen
+//   npm run testdb:seed    alleen de nepdata terugzetten
 //   npm run testdb:stop    stoppen en alles wissen
 //
 // Raakt nooit de echte database: het adres is altijd 127.0.0.1 en de sleutels
@@ -11,6 +12,7 @@ import { readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { join } from 'node:path'
 import pg from 'pg'
+import { requireLocal, saveBasis, seed } from './nepdata.mjs'
 
 const here = realpathSync(import.meta.dirname)
 const root = join(here, '..')
@@ -110,12 +112,32 @@ async function start() {
     'realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor')
 }
 
+// De sleutels van de lokale testdatabase, niet die uit .env.local.
+export function apiKeys() {
+  const status = JSON.parse(output(join(here, 'node_modules/.bin/supabase'),
+    ['status', '-o', 'json', '--workdir', here, '--network-id', network]))
+  return { anonKey: status.ANON_KEY, serviceKey: status.SERVICE_ROLE_KEY }
+}
+
+async function withDb(work) {
+  const client = new pg.Client({ connectionString: requireLocal(dbUrl) })
+  await client.connect()
+  try {
+    await work(client)
+  } finally {
+    await client.end()
+  }
+}
+
+const fill = () => withDb(async (client) => {
+  await seed(client, { apiUrl, serviceKey: apiKeys().serviceKey })
+  console.log('Nepdata klaar. De testaccounts staan in testdb/README.md.')
+})
+
 // Elk bestand gaat in één keer naar de database, zoals in de SQL-editor.
 async function build() {
-  const client = new pg.Client({ connectionString: dbUrl })
-  await client.connect()
   const files = buildOrder()
-  try {
+  await withDb(async (client) => {
     for (const file of files) {
       const sql = readFileSync(file, 'utf8')
       try {
@@ -126,9 +148,9 @@ async function build() {
       }
     }
     await client.query(`notify pgrst, 'reload schema'`)
-  } finally {
-    await client.end()
-  }
+    await client.query(readFileSync(join(here, 'sql/nepdata-basis.sql'), 'utf8'))
+    await saveBasis(client)
+  })
   console.log(`\nTestdatabase klaar: ${files.length} bestanden uitgevoerd, ${DATA_COPIES.size} kopieën van live gegevens overgeslagen.`)
   console.log(`  API       ${apiUrl}\n  Database  ${dbUrl}`)
 }
@@ -141,9 +163,13 @@ if (import.meta.main === false) {
   if (isRunning()) stop()
   await start()
   await build()
+  await fill()
+} else if (command === 'seed') {
+  if (!isRunning()) throw new Error('De testdatabase draait niet. Voer eerst npm run testdb:reset uit.')
+  await fill()
 } else if (command === 'stop') {
   stop()
 } else {
-  console.error('Gebruik: npm run testdb:reset of npm run testdb:stop')
+  console.error('Gebruik: npm run testdb:reset, testdb:seed of testdb:stop')
   process.exitCode = 1
 }
