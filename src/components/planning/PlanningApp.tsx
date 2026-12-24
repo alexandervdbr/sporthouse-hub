@@ -198,6 +198,7 @@ export default function PlanningApp() {
   const [excluded, setExcluded] = useState<string[]>([])
   // Of archief én uitsluitlijst allebei binnen zijn — zie hun laad-effect.
   const [listsLoaded, setListsLoaded] = useState(false)
+  const [listsFailed, setListsFailed] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
 
   const [data, setData] = useState<PlanningWeekData>({})
@@ -387,7 +388,10 @@ export default function PlanningApp() {
         if (Array.isArray(x)) setExcluded(x)
         setListsLoaded(true)
       })
-      .catch(e => console.error('Planninglijsten ophalen mislukt:', e))
+      .catch(e => {
+        console.error('Planninglijsten ophalen mislukt:', e)
+        setListsFailed(true)
+      })
   }, [])
 
   // Pas na een gelukte opslag op het scherm: hiervoor sprong de schakelaar
@@ -1415,14 +1419,18 @@ export default function PlanningApp() {
             </div>
           )}
 
-          {/* Uitgeschakeld zolang het echte rooster niet gelezen kon worden:
-              wat de modal dan toont is de fallback uit de code, en opslaan
-              zou het echte rooster daarmee overschrijven. */}
+          {/* Uit tot het rooster en de lijsten (archief, uitgesloten) binnen
+              zijn, en uit als dat mislukt. De modal neemt bij het openen over
+              wat er dan is: te vroeg is dat leeg of een oude kopie uit de
+              browser, en opslaan zou het echte rooster daarmee overschrijven. */}
           {isBeheer && (
             <button onClick={() => setShowConfig(true)}
-              disabled={configFailed}
+              disabled={configFailed || !configLoaded || !listsLoaded}
               className="tap-target w-8 h-8 flex items-center justify-center rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-zinc-400 disabled:hover:border-zinc-800"
-              title={configFailed ? 'Rooster kon niet geladen worden — configuratie tijdelijk niet beschikbaar' : 'Planning configuratie'}>
+              title={configFailed ? 'Rooster kon niet geladen worden — configuratie tijdelijk niet beschikbaar'
+                : listsFailed ? 'Archief kon niet geladen worden — herlaad de pagina om de configuratie te openen'
+                : !configLoaded || !listsLoaded ? 'Planning configuratie wordt geladen…'
+                : 'Planning configuratie'}>
               <Settings size={15} />
             </button>
           )}

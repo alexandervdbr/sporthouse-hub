@@ -87,3 +87,36 @@ test.describe('zonder planningsrecht', () => {
     expect((await context.request.get('/api/planning/config')).status()).toBe(403)
   })
 })
+
+// Het configuratievenster neemt over wat er op dat moment geladen is, en
+// opslaan overschrijft het echte rooster. Te vroeg openen wist het dus.
+test.describe('beheerder', () => {
+  test.use({ account: 'admin' })
+
+  const configButton = (page) => page.getByTitle('Planning configuratie')
+
+  for (const part of ['config', 'archived', 'excluded']) {
+    test(`kan de configuratie pas openen als "${part}" geladen is`, async ({ page }) => {
+      let release
+      const gate = new Promise((resolve) => { release = resolve })
+      await page.route(`**/api/planning/${part}`, async (route) => { await gate; await route.continue() })
+
+      await page.goto('/planning')
+      await expect(configButton(page)).toBeVisible()
+      await expect(configButton(page)).toBeDisabled()
+
+      release()
+      await expect(configButton(page)).toBeEnabled()
+      await configButton(page).click()
+      const dialog = page.getByRole('dialog', { name: 'Planning configuratie' })
+      await expect(dialog.getByText('Team Test')).toBeVisible()
+      await expect(dialog.getByText(PEOPLE.stagiair.name)).toBeVisible()
+    })
+
+    test(`kan de configuratie niet openen als "${part}" niet geladen kon worden`, async ({ page }) => {
+      await page.route(`**/api/planning/${part}`, (route) => route.fulfill({ status: 500, body: 'Nagebootste fout' }))
+      await page.goto('/planning')
+      await expect(page.getByTitle(/kon niet geladen worden/)).toBeDisabled()
+    })
+  }
+})
