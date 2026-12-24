@@ -21,5 +21,7 @@ Slaagt een migratie hier, dan klopt de SQL op een lege database. Of ze ook met d
 ## Vergelijken met de echte database
 
 1. Voer `sql/structuur.sql` uit in de SQL-editor van Supabase. Het leest alleen, en toont geen inhoud van tabellen.
-2. Download het resultaat als CSV.
+2. Download het resultaat als CSV of JSON.
 3. Voer `npm run testdb:compare -- pad/naar/bestand.csv` uit. Het script leest enkel dat bestand en de testdatabase.
+
+Verwacht: 0 verschillen. Is er toch een, dan is er live iets veranderd buiten de migraties om: zet het in een migratie, of in `EXTRA_AFTER` in `stack.mjs` als het met de hand gebeurde.

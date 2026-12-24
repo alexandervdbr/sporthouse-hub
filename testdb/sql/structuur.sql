@@ -3,7 +3,7 @@
 -- andere rij-inhoud in. Van functies staat er enkel een controlegetal.
 --
 -- Echte database: plak dit in de SQL-editor van Supabase en download het
--- resultaat als CSV. Daarna: npm run testdb:compare -- pad/naar/bestand.csv
+-- resultaat als CSV of JSON. Daarna: npm run testdb:compare -- pad/naar/bestand
 with
 rel as (
   select c.*

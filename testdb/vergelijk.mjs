@@ -9,9 +9,10 @@ import { join, resolve } from 'node:path'
 import pg from 'pg'
 import { dbUrl } from './stack.mjs'
 
-// CSV met één kolom en één rij, of de JSON zelf.
+// Export uit de SQL-editor (CSV of JSON, één rij), of de JSON zelf.
 function parse(text) {
   const t = text.replace(/^\uFEFF/, '').trim()
+  if (t.startsWith('[')) return JSON.parse(JSON.parse(t)[0].structuur)
   if (t.startsWith('{')) return JSON.parse(t)
   const cell = t.slice(t.indexOf('\n') + 1).trim()
   return JSON.parse(cell.startsWith('"') ? cell.slice(1, -1).replaceAll('""', '"') : cell)
