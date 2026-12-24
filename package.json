@@ -12,7 +12,8 @@
     "usage-audit": "node scripts/usage-audit.mjs",
     "testdb:install": "npm ci --prefix testdb",
     "testdb:reset": "node testdb/stack.mjs reset",
-    "testdb:stop": "node testdb/stack.mjs stop"
+    "testdb:stop": "node testdb/stack.mjs stop",
+    "testdb:compare": "node testdb/vergelijk.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.122.0",

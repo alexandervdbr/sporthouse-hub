@@ -128,8 +128,11 @@ async function build() {
   console.log(`  API       ${apiUrl}\n  Database  ${dbUrl}`)
 }
 
+// Alleen bij rechtstreeks uitvoeren: vergelijk.mjs importeert dit bestand.
 const command = process.argv[2]
-if (command === 'reset') {
+if (import.meta.main === false) {
+  // niets te doen
+} else if (command === 'reset') {
   if (isRunning()) stop()
   await start()
   await build()
