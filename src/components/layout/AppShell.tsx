@@ -1,7 +1,7 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
-import Sidebar from '@/components/layout/Sidebar'
+import Sidebar, { type Permissions } from '@/components/layout/Sidebar'
 import TopBar from '@/components/layout/TopBar'
 import PreviewBanner from '@/components/layout/PreviewBanner'
 import DriveIncidentBanner from '@/components/layout/DriveIncidentBanner'
@@ -17,6 +17,7 @@ interface Props {
   clients: Client[]
   toolStatus: ToolStatusMap
   isAdmin: boolean
+  permissions: Permissions | null
   children: React.ReactNode
 }
 
@@ -40,7 +41,7 @@ const PUSH_NOTIFICATION_PREFIXES = ['/dashboard', '/calendar', '/chat', '/events
 // Height uses 100dvh rather than 100vh: on mobile browsers 100vh is the
 // viewport *without* the address bar, so the bottom of the app ends up hidden
 // behind it.
-export default function AppShell({ clients, toolStatus, isAdmin, children }: Props) {
+export default function AppShell({ clients, toolStatus, isAdmin, permissions, children }: Props) {
   const pathname = usePathname()
   const scroll: 'auto' | 'hidden' = HIDDEN_SCROLL_PREFIXES.some(p => pathname.startsWith(p)) ? 'hidden' : 'auto'
   const pushNotifications = PUSH_NOTIFICATION_PREFIXES.some(p => pathname.startsWith(p))
@@ -53,7 +54,7 @@ export default function AppShell({ clients, toolStatus, isAdmin, children }: Pro
       <FavoritesProvider>
       <div className="flex h-[100dvh] overflow-hidden">
         {pushNotifications && <PushNotificationSetup />}
-        <Sidebar clients={clients} />
+        <Sidebar clients={clients} isAdmin={isAdmin} permissions={permissions} />
         <main className="flex-1 flex flex-col overflow-hidden bg-zinc-950 min-w-0">
           <PreviewBanner />
           {/* Op elke pagina, niet alleen waar bestanden zitten: mensen komen

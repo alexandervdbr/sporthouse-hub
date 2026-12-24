@@ -40,7 +40,12 @@ export default async function AppLayout({
   const visibleClients = filterClientsForUser((clients as Client[]) || [], user)
 
   return (
-    <AppShell clients={visibleClients} toolStatus={toStatusMap(toolRows)} isAdmin={isAdminUser(user)}>
+    <AppShell
+      clients={visibleClients}
+      toolStatus={toStatusMap(toolRows)}
+      isAdmin={isAdminUser(user)}
+      permissions={user.app_metadata?.permissions ?? null}
+    >
       {children}
     </AppShell>
   )

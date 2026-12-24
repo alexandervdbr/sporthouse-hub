@@ -72,14 +72,22 @@ for (const [account, sees] of Object.entries(SEES)) {
   test.describe(account, () => {
     test.use({ account })
 
-    test('ziet precies de eigen onderdelen en klanten', async ({ page }) => {
+    test('ziet precies de eigen onderdelen en klanten, ook tijdens het laden', async ({ page }) => {
+      await page.addInitScript(() => {
+        window.everInSidebar = new Set()
+        new MutationObserver(() => {
+          for (const a of document.querySelectorAll('nav a[href^="/"]')) window.everInSidebar.add(a.getAttribute('href'))
+        }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] })
+      })
       await page.goto('/dashboard')
       const nav = page.getByRole('navigation')
-      // De zijbalk kent de rechten pas even na het laden, dus wachten tot ze klopt.
+      const expected = [...sees.parts, ...sees.clients.map((c) => `/clients/${c}`)].sort()
       await expect.poll(async () => {
         const links = await nav.getByRole('link').evaluateAll((all) => all.map((a) => a.getAttribute('href')))
         return links.filter((href) => href.startsWith('/')).sort()
-      }).toEqual([...sees.parts, ...sees.clients.map((c) => `/clients/${c}`)].sort())
+      }).toEqual(expected)
+      // Ook tijdens het laden mag er nooit iets anders gestaan hebben.
+      expect(await page.evaluate(() => [...window.everInSidebar].sort()), 'ooit in de zijbalk').toEqual(expected)
     })
 
     for (const [path, lands] of CLOSED[account] ?? []) {
