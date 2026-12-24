@@ -1,0 +1,10 @@
+{
+  "name": "sporthouse-hub-testdb",
+  "private": true,
+  "type": "module",
+  "description": "Lokale testdatabase. Staat los van de app, zodat Vercel dit niet installeert.",
+  "devDependencies": {
+    "pg": "8.23.1",
+    "supabase": "3.4.0"
+  }
+}
