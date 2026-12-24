@@ -13,13 +13,19 @@ import { useFavorites } from '@/contexts/FavoritesContext'
 import { cn } from '@/lib/utils'
 import { getLogo } from '@/lib/logos'
 import { usePreview } from '@/lib/preview-context'
-import { isAdminUser, withImpliedSections } from '@/lib/auth-permissions'
+import { withImpliedSections } from '@/lib/auth-permissions'
 import { clearPlanningCache } from '@/lib/planning-cache'
 import { useToolStatus } from '@/contexts/ToolStatusContext'
 import { toolForPath, isInDevelopment } from '@/lib/tool-status'
 
+export interface Permissions { sections: string[]; clients: string[] }
+
 interface SidebarProps {
   clients: Client[]
+  // Komen van de server, zodat de zijbalk vanaf de eerste weergave klopt.
+  // permissions null = nooit rechten ingesteld, niet "nog niet geladen".
+  isAdmin: boolean
+  permissions: Permissions | null
 }
 
 function NavGroup({ title, clients, pathname, collapsed, icon: Icon }: {
@@ -103,9 +109,7 @@ function NavGroup({ title, clients, pathname, collapsed, icon: Icon }: {
   )
 }
 
-interface Permissions { sections: string[]; clients: string[] }
-
-export default function Sidebar({ clients }: SidebarProps) {
+export default function Sidebar({ clients, isAdmin: realIsAdmin, permissions: realPermissions }: SidebarProps) {
   const router = useRouter()
   const pathname = usePathname()
   const { collapsed, mobileOpen, closeMobile } = useSidebar()
@@ -120,8 +124,6 @@ export default function Sidebar({ clients }: SidebarProps) {
   const supabase = createClient()
   const { preview } = usePreview()
   const { status: toolStatus, seesDevVersion } = useToolStatus()
-  const [realIsAdmin,     setRealIsAdmin]     = useState(false)
-  const [realPermissions, setRealPermissions] = useState<Permissions | null>(null)
   const [unreadChat,  setUnreadChat]  = useState(0)
   const userEmailRef = React.useRef<string | null>(null)
   // Read inside the unread-chat subscription below instead of putting
@@ -130,16 +132,6 @@ export default function Sidebar({ clients }: SidebarProps) {
   const pathnameRef = React.useRef(pathname)
   useEffect(() => { pathnameRef.current = pathname }, [pathname])
 
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) return
-      userEmailRef.current = user.email ?? null
-      const admin = isAdminUser(user)
-      setRealIsAdmin(admin)
-      if (!admin) setRealPermissions(user.app_metadata?.permissions ?? null)
-    })
-  }, [])
-
   // When in preview mode, override permissions with the previewed user's data
   const isAdmin     = preview ? false : realIsAdmin
   const permissions = preview ? preview.permissions : realPermissions
@@ -147,6 +139,7 @@ export default function Sidebar({ clients }: SidebarProps) {
   // Fetch unread count + subscribe to new messages
   useEffect(() => {
     if (!CHAT_ENABLED) return
+    supabase.auth.getUser().then(({ data: { user } }) => { userEmailRef.current = user?.email ?? null })
     async function fetchUnread() {
       const res = await fetch('/api/chat/unread')
       if (res.ok) {
