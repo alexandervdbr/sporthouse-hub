@@ -545,15 +545,21 @@ export default function PlanningConfigModal({ departments, onSave, archived, onS
       if (!res.ok) throw new Error(await res.text())
       const created = await res.json() as PlanningLinkRow
       setLinks(prev => [created, ...prev])
-      await navigator.clipboard.writeText(linkUrl(created.token)).catch(() => {})
-      setCopiedToken(created.token)
-      setTimeout(() => setCopiedToken(t => (t === created.token ? null : t)), 2000)
-    } catch { /* de knop blijft gewoon staan om opnieuw te proberen */ }
+      // Safari weigert soms te kopiëren na het wachten op de server.
+      await copyLink(created.token, 'De link is gemaakt, maar niet gekopieerd. Klik nog eens op het icoon om hem te kopiëren.')
+    } catch {
+      alert('De link kon niet gemaakt worden. Probeer opnieuw.')
+    }
     setBusyLink(null)
   }
 
-  async function copyLink(token: string) {
-    await navigator.clipboard.writeText(linkUrl(token)).catch(() => {})
+  async function copyLink(token: string, failed = 'Kopiëren mislukt. Probeer opnieuw.') {
+    try {
+      await navigator.clipboard.writeText(linkUrl(token))
+    } catch {
+      alert(failed)
+      return
+    }
     setCopiedToken(token)
     setTimeout(() => setCopiedToken(t => (t === token ? null : t)), 2000)
   }
@@ -566,9 +572,15 @@ export default function PlanningConfigModal({ departments, onSave, archived, onS
     )
     if (!ok) return
     setBusyLink(link.contact_id)
-    await fetch(`/api/planning/links?token=${encodeURIComponent(link.token)}`, { method: 'DELETE' })
-    setLinks(prev => prev.filter(l => l.token !== link.token))
+    const res = await fetch(`/api/planning/links?token=${encodeURIComponent(link.token)}`, { method: 'DELETE' }).catch(() => null)
     setBusyLink(null)
+    // Alleen uit de lijst als hij echt ingetrokken is: anders lijkt een link
+    // weg die nog gewoon werkt.
+    if (!res?.ok) {
+      alert('Intrekken mislukt. De link werkt mogelijk nog. Probeer opnieuw.')
+      return
+    }
+    setLinks(prev => prev.filter(l => l.token !== link.token))
   }
 
   // Inline rename state

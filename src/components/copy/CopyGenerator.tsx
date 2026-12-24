@@ -85,6 +85,17 @@ export default function CopyGenerator({ clientId, clientName, canTeach = false }
   const [feedback, setFeedback] = useState<CopyFeedback[]>([])
   const [feedbackError, setFeedbackError] = useState<string | null>(null)
 
+  // Gesprekken, voorbeelden en feedback waar nu iets mee gebeurt.
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set())
+  async function whileBusy(id: string, work: () => Promise<void>) {
+    setBusyIds(prev => new Set(prev).add(id))
+    try {
+      await work()
+    } finally {
+      setBusyIds(prev => { const next = new Set(prev); next.delete(id); return next })
+    }
+  }
+
   const [supabase] = useState(() => createClient())
 
   const loadChats = useCallback(async () => {
@@ -170,17 +181,25 @@ export default function CopyGenerator({ clientId, clientName, canTeach = false }
   }
 
   async function renameChat(chat: CopyChat, title: string) {
-    const { data, error } = await supabase.from('copy_chats').update({ title }).eq('id', chat.id).select('id')
-    if (error || !data?.length) return alert('De naam kon niet bewaard worden.')
-    setChats(prev => prev.map(c => (c.id === chat.id ? { ...c, title } : c)))
+    const show = (name: string) => setChats(prev => prev.map(c => (c.id === chat.id ? { ...c, title: name } : c)))
+    show(title)
+    await whileBusy(chat.id, async () => {
+      const { data, error } = await supabase.from('copy_chats').update({ title }).eq('id', chat.id).select('id')
+      if (!error && data?.length) return
+      show(chat.title)
+      alert('De naam kon niet bewaard worden.')
+    })
   }
 
   async function deleteChat(chat: CopyChat) {
     if (!confirm(`"${chat.title}" verwijderen? Dat kan niet ongedaan gemaakt worden.`)) return
-    const { data, error } = await supabase.from('copy_chats').delete().eq('id', chat.id).select('id')
-    if (error || !data?.length) return alert('Het gesprek kon niet verwijderd worden.')
-    setChats(prev => prev.filter(c => c.id !== chat.id))
-    if (chat.id === chatId) newChat()
+    await whileBusy(chat.id, async () => {
+      const { data, error } = await supabase.from('copy_chats').delete().eq('id', chat.id).select('id')
+      if (error || !data?.length) return alert('Het gesprek kon niet verwijderd worden.')
+      setChats(prev => prev.filter(c => c.id !== chat.id))
+      // De ref en niet chatId: intussen kan er een ander gesprek open staan.
+      if (chat.id === openedRef.current) newChat()
+    })
   }
 
   // ── Genereren ─────────────────────────────────────────────
@@ -284,10 +303,12 @@ export default function CopyGenerator({ clientId, clientName, canTeach = false }
 
   async function handleDeleteExample(id: string) {
     setExampleError(null)
-    // Met select: zonder recht geeft de database geen fout, maar nul rijen.
-    const { data, error } = await supabase.from('copy_examples').delete().eq('id', id).select('id')
-    if (error || !data?.length) return setExampleError('Verwijderen mislukt. Probeer het opnieuw.')
-    setExamples(prev => prev.filter(e => e.id !== id))
+    await whileBusy(id, async () => {
+      // Met select: zonder recht geeft de database geen fout, maar nul rijen.
+      const { data, error } = await supabase.from('copy_examples').delete().eq('id', id).select('id')
+      if (error || !data?.length) return setExampleError('Verwijderen mislukt. Probeer het opnieuw.')
+      setExamples(prev => prev.filter(e => e.id !== id))
+    })
   }
 
   async function addFeedback(text: string, example?: string): Promise<string | null> {
@@ -308,9 +329,11 @@ export default function CopyGenerator({ clientId, clientName, canTeach = false }
 
   async function deleteFeedback(id: string) {
     setFeedbackError(null)
-    const res = await fetch(`/api/copy/feedback?clientId=${clientId}&id=${id}`, { method: 'DELETE' }).catch(() => null)
-    if (!res?.ok) return setFeedbackError('Verwijderen mislukt. Probeer het opnieuw.')
-    setFeedback(prev => prev.filter(f => f.id !== id))
+    await whileBusy(id, async () => {
+      const res = await fetch(`/api/copy/feedback?clientId=${clientId}&id=${id}`, { method: 'DELETE' }).catch(() => null)
+      if (!res?.ok) return setFeedbackError('Verwijderen mislukt. Probeer het opnieuw.')
+      setFeedback(prev => prev.filter(f => f.id !== id))
+    })
   }
 
   const failed = !isStreaming && !loadingChat && messages[messages.length - 1]?.role === 'user'
@@ -326,6 +349,7 @@ export default function CopyGenerator({ clientId, clientName, canTeach = false }
         chats={chats}
         activeId={chatId}
         disabled={isStreaming}
+        busyIds={busyIds}
         open={showChats}
         onClose={() => setShowChats(false)}
         onNew={newChat}
@@ -546,10 +570,11 @@ export default function CopyGenerator({ clientId, clientName, canTeach = false }
                         {canTeach && (
                           <button
                             onClick={() => handleDeleteExample(ex.id)}
+                            disabled={busyIds.has(ex.id)}
                             aria-label="Voorbeeld verwijderen"
-                            className="tap-target absolute top-3 right-3 p-1.5 rounded-lg bg-zinc-800 sm:opacity-0 sm:group-hover:opacity-100 transition-all hover:bg-red-900/40 hover:text-red-400 text-zinc-600"
+                            className="tap-target absolute top-3 right-3 p-1.5 rounded-lg bg-zinc-800 sm:opacity-0 sm:group-hover:opacity-100 disabled:!opacity-100 transition-all hover:bg-red-900/40 hover:text-red-400 text-zinc-600"
                           >
-                            <Trash2 size={11} />
+                            {busyIds.has(ex.id) ? <Loader2 size={11} role="img" aria-label="Bezig" className="animate-spin" /> : <Trash2 size={11} />}
                           </button>
                         )}
                       </div>
@@ -596,11 +621,12 @@ export default function CopyGenerator({ clientId, clientName, canTeach = false }
                         {canTeach && (
                           <button
                             onClick={() => deleteFeedback(f.id)}
+                            disabled={busyIds.has(f.id)}
                             aria-label="Feedback verwijderen"
                             title="Verwijderen"
                             className="flex-shrink-0 p-1.5 rounded-lg text-zinc-600 hover:bg-red-900/40 hover:text-red-400 transition-colors"
                           >
-                            <Trash2 size={12} />
+                            {busyIds.has(f.id) ? <Loader2 size={12} role="img" aria-label="Bezig" className="animate-spin" /> : <Trash2 size={12} />}
                           </button>
                         )}
                       </div>

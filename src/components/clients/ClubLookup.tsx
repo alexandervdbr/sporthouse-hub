@@ -173,11 +173,18 @@ export default function ClubLookup({
     : null
 
   // ── Copy ───────────────────────────────────────────────────────────────────
-  async function copyShortName(club: Club) {
-    await navigator.clipboard.writeText(club.short_name).catch(() => {})
-    setCopied(club.id)
-    setTimeout(() => setCopied(null), 1000)
+  // key: club.id voor de interne naam, `${club.id}:full` voor de volledige.
+  async function copyText(key: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      alert('Kopiëren mislukt. Probeer opnieuw.')
+      return
+    }
+    setCopied(key)
+    setTimeout(() => setCopied(c => (c === key ? null : c)), 1500)
   }
+  const copyShortName = (club: Club) => copyText(club.id, club.short_name)
 
   // ── Edit ───────────────────────────────────────────────────────────────────
   function startEdit(club: Club) {
@@ -644,24 +651,24 @@ export default function ClubLookup({
                 <div className="p-5 flex flex-col gap-3">
                   <p className="text-xs text-zinc-600 uppercase tracking-wide font-mono">Namen kopiëren</p>
                   <button
-                    onClick={() => { navigator.clipboard.writeText(selectedClub.short_name).catch(() => {}) }}
+                    onClick={() => copyShortName(selectedClub)}
                     className="flex items-center justify-between px-3 py-2.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded-lg transition-colors group"
                   >
                     <div className="text-left">
                       <p className="text-xs text-zinc-500">Interne naam</p>
                       <p className="text-sm font-semibold text-white">{selectedClub.short_name}</p>
                     </div>
-                    <span className="text-xs text-zinc-600 group-hover:text-zinc-400">klik</span>
+                    <CopyHint copied={copied === selectedClub.id} />
                   </button>
                   <button
-                    onClick={() => { navigator.clipboard.writeText(selectedClub.full_name).catch(() => {}) }}
+                    onClick={() => copyText(`${selectedClub.id}:full`, selectedClub.full_name)}
                     className="flex items-center justify-between px-3 py-2.5 bg-zinc-800/50 hover:bg-zinc-800 border border-zinc-800 rounded-lg transition-colors group"
                   >
                     <div className="text-left">
                       <p className="text-xs text-zinc-500">Volledige naam</p>
                       <p className="text-sm text-zinc-300">{selectedClub.full_name}</p>
                     </div>
-                    <span className="text-xs text-zinc-600 group-hover:text-zinc-400">klik</span>
+                    <CopyHint copied={copied === `${selectedClub.id}:full`} />
                   </button>
                 </div>
 
@@ -985,5 +992,13 @@ export default function ClubLookup({
         </div>
       )}
     </div>
+  )
+}
+
+function CopyHint({ copied }: { copied: boolean }) {
+  return (
+    <span className={`flex-shrink-0 ml-2 text-xs ${copied ? 'text-green-400' : 'text-zinc-600 group-hover:text-zinc-400'}`}>
+      {copied ? 'Gekopieerd' : 'klik'}
+    </span>
   )
 }

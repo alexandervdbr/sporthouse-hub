@@ -172,6 +172,8 @@ async function fillTables(db, contacts) {
     { id: CLIENTS.atleet, name: 'Tine Testatleet', category: 'atleet', color: '#e11d48' },
     { id: CLIENTS.podcast, name: 'De Nepcast', category: 'podcast', color: '#7c3aed' },
   ])
+  // Club Lookup staat standaard bij niemand aan.
+  await insert(db, 'client_tools', [{ client_id: CLIENTS.testcup, tool_id: 'club-lookup', enabled: true }])
   await insert(db, 'contacts', contacts)
   // Zonder rooster toont Planning niemand.
   await insert(db, 'planning_config', [{
@@ -234,6 +236,10 @@ async function fillTables(db, contacts) {
     { booking_id: booking(2), item_id: item(2), via_kit_id: kit, via_kit_name: 'Testkit A' },
     { booking_id: booking(2), item_id: item(3), via_kit_id: kit, via_kit_name: 'Testkit A' },
     { booking_id: booking(3), item_id: item(6) },
+  ])
+
+  await insert(db, 'reel_inspiration', [
+    { user_id: medewerker.id, url: 'https://www.instagram.com/reel/nep/', caption: 'Testreel', author: 'nepaccount', status: 'done' },
   ])
 
   await insert(db, 'pool_cars', [

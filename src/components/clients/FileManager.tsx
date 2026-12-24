@@ -781,8 +781,13 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
   async function handleRenameFolder(id: string) {
     const name = renameValue.trim()
     setRenamingId(null)
-    if (!name) return
+    const previous = folders.find(f => f.id === id)?.name
+    if (!name || name === previous) return
     setRenameError(null)
+    // Meteen onder de nieuwe naam, net als bij een bestand hieronder.
+    const show = (shown: string) => setFolders(prev => prev.map(f => f.id === id ? { ...f, name: shown } : f))
+    show(name)
+    folderCacheRef.current.delete(listingKeyRef.current)
 
     try {
       const res = await fetch(`${foldersApi}/${id}`, {
@@ -795,6 +800,7 @@ export default function FileManager({ backend, currentUserEmail, isAdmin, canDel
         throw new Error(message || `Hernoemen mislukt (${res.status}).`)
       }
     } catch (err) {
+      if (previous !== undefined) show(previous)
       setRenameError(err instanceof Error ? err.message : 'Hernoemen mislukt.')
     }
     loadData()

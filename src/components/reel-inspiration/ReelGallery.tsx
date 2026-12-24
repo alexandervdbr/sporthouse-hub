@@ -627,15 +627,22 @@ export default function ReelGallery({ reels: initialReels, isAdmin, mediaTypes: 
     setPreviewId(prev => (prev === id ? null : prev))
   }
 
-  function handleUpdate(id: string, patch: ReelUpdate) {
+  async function handleUpdate(id: string, patch: ReelUpdate) {
+    const before = reels.find(r => r.id === id)
     setReels(prev => prev.map(r => (r.id === id ? { ...r, ...patch } : r)))
-    fetch(`/api/reels/${id}`, {
+    const res = await fetch(`/api/reels/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
-    }).catch(() => {
-      alert('Opslaan mislukt. Herlaad de pagina en probeer opnieuw.')
-    })
+    }).catch(() => null)
+    if (res?.ok || !before) return
+    // Zet terug wat geweigerd is, behalve wat intussen alweer veranderd is.
+    setReels(prev => prev.map(r => {
+      if (r.id !== id) return r
+      const keys = (Object.keys(patch) as (keyof ReelUpdate)[]).filter(k => r[k] === patch[k])
+      return { ...r, ...Object.fromEntries(keys.map(k => [k, before[k]])) }
+    }))
+    alert('Opslaan mislukt. Probeer opnieuw.')
   }
 
   const isSearching = query.trim().length > 0
