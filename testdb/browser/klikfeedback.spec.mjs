@@ -60,8 +60,8 @@ test.describe('medewerker', () => {
     await expect(field).toBeHidden()
   })
 
-  // Het antwoord op uitloggen is hier nagebootst: echt uitloggen sluit alle
-  // sessies van dit account, ook die van tests die tegelijk lopen.
+  // Het antwoord op uitloggen is hier nagebootst, zodat de test bepaalt hoe
+  // lang het duurt.
   test('uitloggen toont meteen dat het bezig is, en een tweede klik doet niets', async ({ page }) => {
     let release, requests = 0
     const gate = new Promise((resolve) => { release = resolve })

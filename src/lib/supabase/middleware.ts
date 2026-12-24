@@ -97,10 +97,19 @@ export async function updateSession(request: NextRequest) {
   // Staff open the app on / out of habit; it always took them straight in.
   // Freelancers have no accounts (docs/freelancers-overzicht.md), so there is
   // no second destination any more.
+  //
+  // Only here the Auth server gets the last word. The app layout asks it too,
+  // and sends you to /login when the session is gone (signed out elsewhere).
+  // Going by the token alone, which stays valid for up to an hour, this would
+  // send you straight back: an endless loop. When the session is gone,
+  // getUser() also clears the cookies, through setAll above.
   if (user && (isLoginPage || isHomePage)) {
-    const url = request.nextUrl.clone()
-    url.pathname = '/dashboard'
-    return NextResponse.redirect(url)
+    const { data } = await supabase.auth.getUser()
+    if (data.user) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/dashboard'
+      return NextResponse.redirect(url)
+    }
   }
 
   return supabaseResponse

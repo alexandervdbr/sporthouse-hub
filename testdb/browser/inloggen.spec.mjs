@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { CLIENTS } from '../nepdata.mjs'
-import { expect, PEOPLE, test } from './account.mjs'
+import { expect, PEOPLE, signInOn, test } from './account.mjs'
 
 const NAMES = {
   [CLIENTS.sporthouse]: 'Sporthouse', [CLIENTS.fcVoorbeeld]: 'FC Voorbeeld', [CLIENTS.testcup]: 'Testcup',
@@ -66,6 +66,37 @@ test('inloggen met een code werkt, en een foute code niet', async ({ page }) => 
   await page.getByRole('button', { name: 'Inloggen', exact: true }).click()
   await page.waitForURL('/dashboard')
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+})
+
+test.describe('sessie elders beëindigd', () => {
+  test.use({ account: 'medewerker' })
+
+  // Het token in de browser blijft dan nog even geldig. Vroeger stuurden
+  // /dashboard en /login je daardoor eindeloos heen en weer.
+  test('dan kom je op de loginpagina en blijf je daar', async ({ page, db }) => {
+    expect((await db.auth.signOut({ scope: 'local' })).error).toBeNull()
+    await page.goto('/dashboard')
+    await expect(page.getByRole('button', { name: 'Inloggen met Google' })).toBeVisible()
+    await page.waitForTimeout(1500)
+    expect(pathOf(page)).toBe('/login')
+    await expect(page.getByRole('button', { name: 'Inloggen met Google' })).toBeVisible()
+  })
+
+  test('uitloggen op één toestel laat een ander toestel ingelogd', async ({ page, browser, baseURL }) => {
+    const other = await browser.newContext({ baseURL })
+    try {
+      const db = await signInOn(other, PEOPLE.medewerker)
+      await page.goto('/dashboard')
+      await page.getByRole('button', { name: 'Uitloggen' }).click()
+      await page.waitForURL('**/login')
+      expect((await db.auth.getUser()).error, 'de andere sessie moet nog bestaan').toBeNull()
+      const otherPage = await other.newPage()
+      await otherPage.goto('/dashboard')
+      await expect(otherPage.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+    } finally {
+      await other.close()
+    }
+  })
 })
 
 for (const [account, sees] of Object.entries(SEES)) {

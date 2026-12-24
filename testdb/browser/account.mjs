@@ -21,6 +21,13 @@ async function signIn(person) {
   return { db, cookies: [...jar].map(([name, value]) => ({ name, value, domain: '127.0.0.1', path: '/', sameSite: 'Lax' })) }
 }
 
+// Een tweede toestel: een eigen sessie in een andere browsercontext.
+export async function signInOn(context, person) {
+  const { db, cookies } = await signIn(person)
+  await context.addCookies(cookies)
+  return db
+}
+
 export const test = base.extend({
   // Zet met test.use({ account: 'stagiair' }). Zonder: niet ingelogd.
   account: [null, { option: true }],
