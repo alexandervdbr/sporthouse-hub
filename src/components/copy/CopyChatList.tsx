@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { PenSquare, Pencil, Trash2, X } from 'lucide-react'
+import { Loader2, PenSquare, Pencil, Trash2, X } from 'lucide-react'
 
 export interface CopyChat {
   id: string
@@ -14,6 +14,8 @@ interface Props {
   chats: CopyChat[]
   activeId: string | null
   disabled: boolean
+  /** Gesprekken die nu hernoemd of verwijderd worden. */
+  busyIds: ReadonlySet<string>
   open: boolean
   onClose: () => void
   onNew: () => void
@@ -31,7 +33,7 @@ function formatRelative(dateStr: string) {
   return date.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short' })
 }
 
-export default function CopyChatList({ chats, activeId, disabled, open, onClose, onNew, onSelect, onRename, onDelete }: Props) {
+export default function CopyChatList({ chats, activeId, disabled, busyIds, open, onClose, onNew, onSelect, onRename, onDelete }: Props) {
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null)
 
   function saveRename(chat: CopyChat) {
@@ -66,6 +68,7 @@ export default function CopyChatList({ chats, activeId, disabled, open, onClose,
           {chats.length === 0 && <p className="text-xs text-zinc-600 text-center mt-6 px-3">Nog geen gesprekken</p>}
           {chats.map(chat => {
             const active = chat.id === activeId
+            const busy = busyIds.has(chat.id)
             return (
               <div key={chat.id} className={`group relative flex items-center transition-colors ${active ? 'bg-white/5' : 'hover:bg-white/[0.03]'}`}>
                 {active && <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 rounded-full" style={{ backgroundColor: '#3A913F' }} />}
@@ -84,18 +87,22 @@ export default function CopyChatList({ chats, activeId, disabled, open, onClose,
                   />
                 ) : (
                   <>
-                    <button onClick={() => onSelect(chat)} disabled={disabled} className="flex-1 min-w-0 text-left px-3 py-2.5 disabled:cursor-not-allowed">
+                    <button onClick={() => onSelect(chat)} disabled={disabled || busy} className="flex-1 min-w-0 text-left px-3 py-2.5 disabled:cursor-not-allowed">
                       <span className={`block text-xs truncate ${active ? 'text-zinc-200' : 'text-zinc-400'}`}>{chat.title}</span>
                       <span className="block text-[10px] text-zinc-600 mt-0.5">{formatRelative(chat.updated_at)}</span>
                     </button>
-                    <div className="flex-shrink-0 flex items-center pr-1.5 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100 transition-opacity">
-                      <button onClick={() => setRenaming({ id: chat.id, value: chat.title })} aria-label="Hernoemen" title="Hernoemen" className="p-1.5 text-zinc-600 hover:text-zinc-300 transition-colors">
-                        <Pencil size={11} />
-                      </button>
-                      <button onClick={() => onDelete(chat)} disabled={disabled} aria-label="Verwijderen" title="Verwijderen" className="p-1.5 text-zinc-600 hover:text-red-400 transition-colors">
-                        <Trash2 size={11} />
-                      </button>
-                    </div>
+                    {busy ? (
+                      <Loader2 size={11} role="img" aria-label="Bezig" className="flex-shrink-0 mr-3 animate-spin text-zinc-300" />
+                    ) : (
+                      <div className="flex-shrink-0 flex items-center pr-1.5 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100 transition-opacity">
+                        <button onClick={() => setRenaming({ id: chat.id, value: chat.title })} aria-label="Hernoemen" title="Hernoemen" className="p-1.5 text-zinc-600 hover:text-zinc-300 transition-colors">
+                          <Pencil size={11} />
+                        </button>
+                        <button onClick={() => onDelete(chat)} disabled={disabled} aria-label="Verwijderen" title="Verwijderen" className="p-1.5 text-zinc-600 hover:text-red-400 transition-colors">
+                          <Trash2 size={11} />
+                        </button>
+                      </div>
+                    )}
                   </>
                 )}
               </div>

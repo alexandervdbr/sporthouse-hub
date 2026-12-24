@@ -32,6 +32,7 @@ export default function RolesPage() {
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
   const [adding,  setAdding]  = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -107,9 +108,14 @@ export default function RolesPage() {
   }
 
   async function remove(id: string) {
-    const r = await fetch(`/api/admin/roles/${id}`, { method: 'DELETE' })
+    setDeleting(true); setMessage(null)
+    const r = await fetch(`/api/admin/roles/${id}`, { method: 'DELETE' }).catch(() => null)
+    setDeleting(false)
     setConfirmDelete(null)
-    if (!r.ok) { setMessage({ kind: 'error', text: await r.text() }); return }
+    if (!r?.ok) {
+      setMessage({ kind: 'error', text: (await r?.text()) || 'Verwijderen mislukt. Probeer het opnieuw.' })
+      return
+    }
     await load()
   }
 
@@ -166,11 +172,14 @@ export default function RolesPage() {
                       {r.user_count === 0 && (
                         confirmDelete === r.id ? (
                           <span className="flex items-center gap-1 flex-shrink-0">
-                            <button onClick={() => remove(r.id)} className="text-[10px] font-medium text-red-400 hover:text-red-300">Verwijder</button>
-                            <button onClick={() => setConfirmDelete(null)} aria-label="Annuleren" className="text-zinc-600 hover:text-zinc-400"><X size={11} /></button>
+                            <button onClick={() => remove(r.id)} disabled={deleting} className="flex items-center gap-1 text-[10px] font-medium text-red-400 hover:text-red-300">
+                              {deleting && <Loader2 size={10} className="animate-spin" />}
+                              {deleting ? 'Verwijderen…' : 'Verwijder'}
+                            </button>
+                            <button onClick={() => setConfirmDelete(null)} disabled={deleting} aria-label="Annuleren" className="text-zinc-600 hover:text-zinc-400 disabled:opacity-50"><X size={11} /></button>
                           </span>
                         ) : (
-                          <button onClick={() => setConfirmDelete(r.id)} title="Rol verwijderen"
+                          <button onClick={() => setConfirmDelete(r.id)} disabled={deleting} title="Rol verwijderen"
                             className="text-zinc-700 hover:text-red-400 transition-colors flex-shrink-0">
                             <Trash2 size={12} />
                           </button>
