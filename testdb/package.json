@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Lokale testdatabase. Staat los van de app, zodat Vercel dit niet installeert.",
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "pg": "8.23.1",
     "supabase": "3.4.0"
   }

@@ -51,3 +51,4 @@ __pycache__/
 /testdb/node_modules
 /testdb/supabase/.temp/
 /testdb/supabase/.branches/
+/testdb/browser/resultaat/

@@ -6,10 +6,12 @@ Nodig: OrbStack of Docker moet draaien.
 
 | Commando | Wat het doet |
 |---|---|
-| `npm run testdb:install` | Eenmalig per worktree: installeert wat de testdatabase nodig heeft |
+| `npm run testdb:install` | Eenmalig per worktree: installeert wat de testdatabase en de testbrowser nodig hebben |
 | `npm run testdb:reset` | Maakt de testdatabase leeg en bouwt ze opnieuw met alle migraties en de nepdata |
 | `npm run testdb:seed` | Zet alleen de nepdata terug, zonder opnieuw op te bouwen |
 | `npm run testdb:check` | Logt met elk testaccount in en controleert wat het ziet en mag |
+| `npm run testdb:browser` | Klikt met een testbrowser door de app (zie onder) |
+| `npm run testdb:browser:kapot` | Bewijst dat de browsertests een kapotte toegangsregel opmerken |
 | `npm run testdb:stop` | Stopt de testdatabase en wist alles |
 | `npm run testdb:compare -- bestand.csv` | Toont de verschillen met de echte database |
 
@@ -33,6 +35,16 @@ Wachtwoord voor allemaal: `alleen-voor-de-testdatabase`. Dat werkt alleen op dez
 
 - Klanten, planning, materiaal en poolwagens staan in `nepdata.mjs`, met datums rond vandaag. Gebruik er nooit echte namen: de repo is openbaar.
 - De rechten worden berekend met de code van de app (`buildAppMetadata`). De niveaus per rol komen uit de migraties, plus Poolwagens (`sql/nepdata-basis.sql`). Wat live in Beheer → Rollen is aangepast, staat hier dus niet in.
+
+## Browsertests
+
+`npm run testdb:browser` zet de nepdata terug, bouwt de app, start ze op `127.0.0.1` en test inloggen en rollen, planning, materiaal en poolwagens. Dat duurt ongeveer een minuut. De testdatabase moet al draaien (`testdb:reset`).
+
+- Eén onderdeel: `npm run testdb:browser -- planning`. Meekijken: `npm run testdb:browser -- --headed`.
+- Bij een fout staat er een schermafbeelding in `browser/resultaat/`.
+- De app krijgt enkel de lokale sleutels. Alles uit `.env.local` staat op leeg, en het script stopt als er toch iets doorkomt. De testbrowser kan alleen deze computer bereiken.
+- `npm run testdb:browser:kapot` zet drie toegangsregels om de beurt open, en verwacht dat de test met die `@regel-…` dan faalt. Daarna herstelt het de regel. Onderbroken? De volgende `testdb:browser` ruimt ze op.
+- Niet getest: inloggen met Google, Drive, Asana, mails en meldingen. Dat blijft met de hand, op de preview van Vercel.
 
 ## Vergelijken met de echte database
 

@@ -17,6 +17,9 @@ export const CLIENTS = {
   podcast: 'c0000000-0000-4000-8000-000000000005',
 }
 
+export const item = (n) => `e0000000-0000-4000-8000-00000000000${n}`
+export const car = (n) => `80000000-0000-4000-8000-00000000000${n}`
+
 // contact = de rij in Team en dus in de planning.
 export const PEOPLE = {
   admin: {
@@ -170,6 +173,13 @@ async function fillTables(db, contacts) {
     { id: CLIENTS.podcast, name: 'De Nepcast', category: 'podcast', color: '#7c3aed' },
   ])
   await insert(db, 'contacts', contacts)
+  // Zonder rooster toont Planning niemand.
+  await insert(db, 'planning_config', [{
+    key: 'departments',
+    value: JSON.stringify([
+      { name: 'Team Test', employees: [admin.contact, medewerker.contact, stagiair.contact, zonderPlanning.contact] },
+    ]),
+  }])
 
   const { rows: presets } = await db.query('select name, color from public.planning_presets')
   const color = (name) => presets.find((p) => p.name === name).color
@@ -177,7 +187,9 @@ async function fillTables(db, contacts) {
   const plan = (person, offset, value, extra = {}) => {
     const [year, month, d] = day(offset).split('-').map(Number)
     entries.push({
-      year, month, day: d, contact_id: person.contact, value, bg_color: color(value),
+      year, month, day: d, contact_id: person.contact, bg_color: color(value),
+      // De app bewaart een status altijd in hoofdletters.
+      value: value.toUpperCase(),
       updated_by: admin.email, ...extra,
     })
   }
@@ -185,13 +197,12 @@ async function fillTables(db, contacts) {
     plan(medewerker, i, i % 2 ? 'FC Voorbeeld' : 'Testcup')
     if (i < 5) plan(stagiair, i, 'FC Voorbeeld')
   }
-  plan(admin, 0, 'SHG', { value_pm: 'Recup', bg_color_pm: color('Recup') })
+  plan(admin, 0, 'SHG', { value_pm: 'RECUP', bg_color_pm: color('Recup') })
   plan(admin, 1, 'Verlof')
   plan(zonderPlanning, 0, 'SHG', { note: 'Testnotitie' })
   await insert(db, 'planning_entries', entries)
 
   const cat = { camera: 'd0000000-0000-4000-8000-000000000001', geluid: 'd0000000-0000-4000-8000-000000000002' }
-  const item = (n) => `e0000000-0000-4000-8000-00000000000${n}`
   const kit = 'f0000000-0000-4000-8000-000000000001'
   await insert(db, 'gear_categories', [
     { id: cat.camera, name: "Camera's", sort_order: 1 },
@@ -211,7 +222,7 @@ async function fillTables(db, contacts) {
     { kit_id: kit, item_id: item(3), sort_order: 2, added_by: admin.id, added_by_name: admin.name },
   ])
   const booking = (n) => `90000000-0000-4000-8000-00000000000${n}`
-  const by = (p) => ({ booked_for_user_id: p.id, created_by: p.id, created_by_name: p.name })
+  const by = (p) => ({ booked_for_user_id: p.id, person_name: p.name, created_by: p.id, created_by_name: p.name })
   await insert(db, 'gear_bookings', [
     { id: booking(1), start_date: day(0), end_date: day(1), client_id: CLIENTS.fcVoorbeeld, ...by(medewerker) },
     { id: booking(2), start_date: day(3), end_date: day(4), client_id: CLIENTS.testcup, ...by(admin) },
@@ -225,7 +236,6 @@ async function fillTables(db, contacts) {
     { booking_id: booking(3), item_id: item(6) },
   ])
 
-  const car = (n) => `80000000-0000-4000-8000-00000000000${n}`
   await insert(db, 'pool_cars', [
     { id: car(1), name: 'Testwagen 1', license_plate: 'TEST-001', make_model: 'Voorbeeld Combi', current_km: 12080 },
     { id: car(2), name: 'Testwagen 2', license_plate: 'TEST-002', make_model: 'Voorbeeld Bus', current_km: 45000 },
