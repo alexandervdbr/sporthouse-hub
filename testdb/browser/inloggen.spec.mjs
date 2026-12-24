@@ -75,11 +75,11 @@ for (const [account, sees] of Object.entries(SEES)) {
     test('ziet precies de eigen onderdelen en klanten', async ({ page }) => {
       await page.goto('/dashboard')
       const nav = page.getByRole('navigation')
-      await expect(nav.getByRole('link', { name: NAMES[sees.clients[0]] })).toBeVisible()
-      const links = await nav.getByRole('link').evaluateAll((all) => all.map((a) => a.getAttribute('href')))
-      const inside = links.filter((href) => href.startsWith('/'))
-      expect(inside.filter((h) => !h.startsWith('/clients/')).sort()).toEqual([...sees.parts].sort())
-      expect(inside.filter((h) => h.startsWith('/clients/')).sort()).toEqual(sees.clients.map((c) => `/clients/${c}`).sort())
+      // De zijbalk kent de rechten pas even na het laden, dus wachten tot ze klopt.
+      await expect.poll(async () => {
+        const links = await nav.getByRole('link').evaluateAll((all) => all.map((a) => a.getAttribute('href')))
+        return links.filter((href) => href.startsWith('/')).sort()
+      }).toEqual([...sees.parts, ...sees.clients.map((c) => `/clients/${c}`)].sort())
     })
 
     for (const [path, lands] of CLOSED[account] ?? []) {

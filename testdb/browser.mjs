@@ -7,7 +7,7 @@
 // omgeving, met elke sleutel uit de .env-bestanden op leeg: zo kan ze de echte
 // database, Drive, Asana, mail en meldingen niet bereiken.
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { requireLocal } from './nepdata.mjs'
@@ -81,6 +81,12 @@ const nextBin = join(root, 'node_modules/next/dist/bin/next')
 
 // Toont de uitvoer van de build alleen als die mislukt.
 async function build(env) {
+  // Finder zet soms een .DS_Store in de vorige build, en dan krijgt Next die
+  // map niet leeg (ENOTEMPTY). Alleen de cache blijft staan, voor de snelheid.
+  const old = join(root, '.next')
+  for (const name of existsSync(old) ? readdirSync(old) : []) {
+    if (name !== 'cache') rmSync(join(old, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
   const child = start(process.execPath, [nextBin, 'build'], { env, quiet: true })
   let out = ''
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => { out += chunk })
