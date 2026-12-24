@@ -10,10 +10,12 @@
     "lint": "eslint .",
     "test": "vitest run",
     "usage-audit": "node scripts/usage-audit.mjs",
-    "testdb:install": "npm ci --prefix testdb",
+    "testdb:install": "npm ci --prefix testdb && node testdb/node_modules/@playwright/test/cli.js install chromium",
     "testdb:reset": "node testdb/stack.mjs reset",
     "testdb:seed": "node testdb/stack.mjs seed",
     "testdb:check": "node testdb/controle.mjs",
+    "testdb:browser": "node testdb/browser.mjs",
+    "testdb:browser:kapot": "node testdb/browser.mjs kapot",
     "testdb:stop": "node testdb/stack.mjs stop",
     "testdb:compare": "node testdb/vergelijk.mjs"
   },

@@ -25,6 +25,7 @@ const projectId = `sporthouse-test-${hash.toString('hex').slice(0, 8)}`
 const network = `${projectId}-localhost`
 
 export const apiUrl = `http://127.0.0.1:${base + 1}`
+export const appPort = base + 3
 export const dbUrl = `postgresql://postgres:postgres@127.0.0.1:${base + 2}/postgres`
 
 // Eenmalige kopieën van live gegevens, die op een lege database weigeren. Wat ze
@@ -80,7 +81,7 @@ const output = (command, args) =>
 const supabase = (...args) =>
   run(join(here, 'node_modules/.bin/supabase'), [...args, '--workdir', here, '--network-id', network])
 
-const isRunning = () => output('docker', ['ps', '-q', '--filter', `name=_${projectId}$`]) !== ''
+export const isRunning = () => output('docker', ['ps', '-q', '--filter', `name=_${projectId}$`]) !== ''
 
 const portInUse = (port) => new Promise((resolve) => {
   const socket = createConnection({ port, host: '127.0.0.1' })
@@ -119,7 +120,7 @@ export function apiKeys() {
   return { anonKey: status.ANON_KEY, serviceKey: status.SERVICE_ROLE_KEY }
 }
 
-async function withDb(work) {
+export async function withDb(work) {
   const client = new pg.Client({ connectionString: requireLocal(dbUrl) })
   await client.connect()
   try {
@@ -129,10 +130,12 @@ async function withDb(work) {
   }
 }
 
-const fill = () => withDb(async (client) => {
-  await seed(client, { apiUrl, serviceKey: apiKeys().serviceKey })
+export const refill = () => withDb((client) => seed(client, { apiUrl, serviceKey: apiKeys().serviceKey }))
+
+async function fill() {
+  await refill()
   console.log('Nepdata klaar. De testaccounts staan in testdb/README.md.')
-})
+}
 
 // Elk bestand gaat in één keer naar de database, zoals in de SQL-editor.
 async function build() {
@@ -155,7 +158,7 @@ async function build() {
   console.log(`  API       ${apiUrl}\n  Database  ${dbUrl}`)
 }
 
-// Alleen bij rechtstreeks uitvoeren: vergelijk.mjs importeert dit bestand.
+// Alleen bij rechtstreeks uitvoeren: andere scripts importeren dit bestand.
 const command = process.argv[2]
 if (import.meta.main === false) {
   // niets te doen
